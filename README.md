@@ -1,3 +1,5 @@
+Temporary Comind fork of Inputmask 5.1.0-beta.40: upstream `5.x` ahead of its next npm version.
+
 # Inputmask
 
 Copyright (c) 2010 - 2026 Robin Herbots Licensed under the MIT license (<https://opensource.org/licenses/MIT>)
