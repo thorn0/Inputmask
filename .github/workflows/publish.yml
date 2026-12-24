@@ -1,0 +1,64 @@
+name: Publish Inputmask beta to npm
+
+# Push a matching tag such as v5.1.0-beta.40-comind.2 on the fork.
+on:
+  push:
+    tags:
+      - 'v*-beta.*-comind.*'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.repository == 'thorn0/Inputmask' && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check package name and tag
+        run: |
+          test "$(node -p "require('./package.json').name")" = '@thorn0/inputmask'
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - run: npm ci
+      - name: Build and test in Node, jsdom and Chrome
+        # Karma selects BrowserStack when CI=true.
+        env:
+          CI: 'false'
+        run: |
+          npm test
+          npm run test:chrome
+      - name: Pack the tested build
+        run: |
+          cp lib/extensions/colormask.css dist/
+          npm pack --ignore-scripts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package
+          path: thorn0-inputmask-*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package
+      - name: Publish with npm trusted publishing
+        run: npm publish "thorn0-inputmask-${GITHUB_REF_NAME#v}.tgz" --access public --tag next --provenance --ignore-scripts
