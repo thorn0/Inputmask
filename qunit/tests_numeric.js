@@ -37,6 +37,28 @@ export default function (qunit, Inputmask) {
       done();
     }, 0);
   });
+  qunit.test(
+    "numeric with a variable number of digits and a groupSeparator - type 32 behind 5.",
+    function (assert) {
+      const done = assert.async();
+      $("#qunit-fixture").append(
+        '<input type="text" id="testmask" value="5" />'
+      );
+      const testmask = document.getElementById("testmask");
+      Inputmask({ alias: "numeric", digits: "0,3", groupSeparator: "," }).mask(
+        testmask
+      );
+
+      testmask.focus();
+      setTimeout(function () {
+        $.caret(testmask, 2);
+        $("#testmask").Type("32");
+        assert.equal(testmask.value, "5.32");
+        done();
+      }, 0);
+    }
+  );
+
   qunit.module("Numeric.Extensions - currency");
   qunit.test("currency - type 1234.56", function (assert) {
     const done = assert.async(),
