@@ -703,6 +703,74 @@ export default function (qunit, Inputmask) {
     }
   );
 
+  qunit.module("Selection on focus - positionCaretOnTab: false");
+
+  [
+    { options: { mask: "99[99]", greedy: true }, value: "12", focused: "12__" },
+    {
+      options: {
+        alias: "datetime",
+        inputFormat: "dd/MM/yyyy HH:mm",
+        displayFormat: "dd/MM/yyyy"
+      },
+      value: "01/02/2025 13:45",
+      focused: "01/02/2025 13:45"
+    }
+  ].forEach(function ({ options, value, focused }) {
+    qunit.test(
+      `the selected value stays selected when focus rewrites it - ${JSON.stringify(options)}`,
+      function (assert) {
+        const done = assert.async();
+        $("#qunit-fixture").append(
+          `<input type="text" id="testmask" value="${value}" />`
+        );
+        const testmask = document.getElementById("testmask");
+        Inputmask({ ...options, positionCaretOnTab: false }).mask(testmask);
+        testmask.focus();
+        testmask.blur(); // applies the displayFormat
+
+        testmask.focus();
+        testmask.select(); // the browser does this on tab
+        setTimeout(function () {
+          assert.equal(testmask.inputmask._valueGet(), focused);
+          assert.deepEqual($.caret(testmask), {
+            begin: 0,
+            end: focused.length
+          });
+          done();
+        }, 0);
+      }
+    );
+  });
+
+  qunit.test(
+    "typing continues behind a value that a submit with clearIncomplete hides",
+    function (assert) {
+      const done = assert.async();
+      $("#qunit-fixture").append(
+        '<form><input type="text" id="testmask" /></form>'
+      );
+      const testmask = document.getElementById("testmask");
+      Inputmask("99-99", {
+        clearIncomplete: true,
+        positionCaretOnTab: false
+      }).mask(testmask);
+      testmask.focus();
+      setTimeout(function () {
+        $("#testmask").Type("12");
+        testmask.form.dispatchEvent(new Event("submit"));
+        testmask.blur();
+
+        testmask.focus();
+        setTimeout(function () {
+          $("#testmask").Type("34");
+          assert.equal(testmask.value, "12-34");
+          done();
+        }, 0);
+      }, 0);
+    }
+  );
+
   qunit.module("IME composition during typing - #2551");
 
   qunit.test(

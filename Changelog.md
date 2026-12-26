@@ -64,6 +64,7 @@
 - cutting a selection was handled twice, once by the mask and once by the native cut, which could leave the field in an inconsistent state; the native cut is now cancelled and the selected value is written to the clipboard from the cut handler, also on a non-secure page where the Clipboard API is unavailable #1314
 - a field that lost the focus right after getting it could keep showing the empty mask #2552
 - keys typed right after a focus or a click could get lost or end up in the wrong place
+- with `positionCaretOnTab: false` the value that tab selects lost its selection when focus rewrites it, e.g. from the `displayFormat` to the `inputFormat` of a date
 
 ### Tests
 
