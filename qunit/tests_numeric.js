@@ -59,6 +59,88 @@ export default function (qunit, Inputmask) {
     }
   );
 
+  // how an empty field gets the focus must not matter for what is typed next
+  [
+    { name: "tab" },
+    {
+      name: "tab, no caret positioning",
+      options: { positionCaretOnTab: false }
+    },
+    { name: "tab, pointer over the field", pointerOver: true },
+    { name: "masked while it has the focus", maskLast: true }
+  ].forEach(function ({ name, options, pointerOver, maskLast }) {
+    [
+      { mask: { alias: "integer", suffix: " m2" }, result: "25 m2" },
+      { mask: { alias: "currency", suffix: " USD" }, result: "25.00 USD" },
+      { mask: { alias: "numeric", prefix: "Rs. " }, result: "Rs. 25" }
+    ].forEach(function ({ mask, result }) {
+      qunit.test(
+        `type 25 in an empty field - ${name} - ${result}`,
+        function (assert) {
+          const done = assert.async(),
+            im = Inputmask({ ...mask, ...options });
+          $("#qunit-fixture").append('<input type="text" id="testmask" />');
+          const testmask = document.getElementById("testmask");
+
+          if (!maskLast) im.mask(testmask);
+          if (pointerOver) $(testmask).trigger("mouseenter");
+          testmask.focus();
+          if (maskLast) im.mask(testmask);
+          setTimeout(function () {
+            $("#testmask").Type("25");
+            assert.equal(testmask.value, result);
+            done();
+          }, 0);
+        }
+      );
+    });
+  });
+
+  qunit.test(
+    'type -.25 in an empty currency with placeholder: ""',
+    function (assert) {
+      const done = assert.async();
+      $("#qunit-fixture").append('<input type="text" id="testmask" />');
+      const testmask = document.getElementById("testmask");
+      Inputmask("currency", {
+        prefix: "$",
+        suffix: " USD",
+        placeholder: "",
+        positionCaretOnTab: false
+      }).mask(testmask);
+
+      testmask.focus();
+      setTimeout(function () {
+        $("#testmask").Type("-.25");
+        assert.equal(testmask.value, "-$.25 USD");
+        done();
+      }, 0);
+    }
+  );
+
+  qunit.test("set 25 with the suffix m2", function (assert) {
+    $("#qunit-fixture").append('<input type="text" id="testmask" />');
+    const testmask = document.getElementById("testmask");
+    Inputmask({ alias: "integer", suffix: " m2" }).mask(testmask);
+
+    testmask.value = "25";
+    assert.equal(testmask.value, "25 m2");
+  });
+
+  qunit.test("leaving an untouched currency clears it", function (assert) {
+    const done = assert.async();
+    $("#qunit-fixture").append('<input type="text" id="testmask" />');
+    const testmask = document.getElementById("testmask");
+    Inputmask("currency").mask(testmask);
+
+    testmask.focus();
+    setTimeout(function () {
+      testmask.blur();
+      assert.equal(testmask.inputmask._valueGet(), "");
+      done();
+    }, 0);
+  });
+
   ["5.23", "0.25", "-1234.5"].forEach(function (value) {
     qunit.test(
       `a dot in the prefix is not the radix point - ${value}`,
