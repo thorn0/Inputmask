@@ -59,6 +59,67 @@ export default function (qunit, Inputmask) {
     }
   );
 
+  [
+    { value: "5.23", result: "Rs. 5.23" },
+    { value: "0.25", result: "Rs. 0.25" },
+    { value: "-1234.5", result: "-Rs. 1234.5" },
+    { value: "Rs.1234", result: "Rs.1234", prefix: "Rs." },
+    { value: "-Rs. 50.25", result: "-Rs. 50.25", max: 10 },
+    { value: "0.25", result: "0.0.25", prefix: "0." },
+    { value: "Rs. 5.00 p.a.", result: "Rs. 5 p.a.", suffix: " p.a." }
+  ].forEach(function ({ value, result, ...options }) {
+    qunit.test(
+      `a dot in the prefix is not the radix point - ${value}`,
+      function (assert) {
+        assert.equal(
+          Inputmask.format(value, {
+            alias: "numeric",
+            prefix: "Rs. ",
+            ...options
+          }),
+          result
+        );
+      }
+    );
+  });
+
+  qunit.test(
+    "a dot in the prefix is not the radix point - enforceNegative + type 5.23",
+    function (assert) {
+      const done = assert.async();
+      $("#qunit-fixture").append('<input type="text" id="testmask" />');
+      const testmask = document.getElementById("testmask");
+      Inputmask("numeric", { prefix: "Rs. ", enforceNegative: true }).mask(
+        testmask
+      );
+
+      testmask.focus();
+      setTimeout(function () {
+        $("#testmask").Type("5.23");
+        assert.equal(testmask.value, "-Rs. 5.23");
+        done();
+      }, 0);
+    }
+  );
+
+  qunit.test(
+    "a dot in the prefix is not the radix point - type 5. + blur",
+    function (assert) {
+      const done = assert.async();
+      $("#qunit-fixture").append('<input type="text" id="testmask" />');
+      const testmask = document.getElementById("testmask");
+      Inputmask("numeric", { prefix: "Rs. " }).mask(testmask);
+
+      testmask.focus();
+      setTimeout(function () {
+        $("#testmask").Type("5.");
+        testmask.blur();
+        assert.equal(testmask.value, "Rs. 5");
+        done();
+      }, 0);
+    }
+  );
+
   qunit.module("Numeric.Extensions - currency");
   qunit.test("currency - type 1234.56", function (assert) {
     const done = assert.async(),
