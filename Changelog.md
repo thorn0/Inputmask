@@ -65,6 +65,7 @@
 - a field that lost the focus right after getting it could keep showing the empty mask #2552
 - keys typed right after a focus or a click could get lost or end up in the wrong place
 - with `positionCaretOnTab: false` the value that tab selects lost its selection when focus rewrites it, e.g. from the `displayFormat` to the `inputFormat` of a date
+- escape did not revert to the value before focus and could change a numeric value: `25 USD` became `0.25 USD`
 
 ### Tests
 
