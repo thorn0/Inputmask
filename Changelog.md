@@ -62,12 +62,6 @@
 - the `<input-mask>` custom element was missing from the published bundles: the module that registers it is imported for its side effects only and the bundle build dropped it, so `customElements.define("input-mask", ...)` never ran
 - a date/datetime value given as an epoch timestamp (milliseconds) was fitted into the mask as digits and rendered an unrelated date, and `Inputmask.format()`, `isValid()` and `unmaskedvalue()` threw a TypeError on it; numbers below 1e11 keep the digit handling because they cannot be told apart from an yyyymmdd value #1186
 - cutting a selection was handled twice, once by the mask and once by the native cut, which could leave the field in an inconsistent state; the native cut is now cancelled and the selected value is written to the clipboard from the cut handler, also on a non-secure page where the Clipboard API is unavailable #1314
-- a field that lost the focus right after it got it, e.g. by tabbing through quickly, showed the mask while blurred
-- leaving an empty numeric with fixed digits left its `0.00` in the field
-- a key pressed right after the focus, before the mask is shown, was lost or landed in the wrong position of an empty field, typing `12.34` in a currency gave `0.34`
-- the caret of an empty numeric with fixed digits goes before the radix point on every focus; with the pointer over the field, with `positionCaretOnTab: false` or when masking a focused field it went behind the decimals or the suffix, where digits fill the decimals or are lost
-- the caret of an empty numeric without fixed digits goes before the suffix, behind it a digit that the suffix holds too was lost, typing `25` with the suffix ` m2` gave `5 m2`
-- `positionCaretOnTab: false` keeps the whole value selected when the focus restores the optional tail of a greedy mask or replaces the `displayFormat` of a date
 
 ### Tests
 
