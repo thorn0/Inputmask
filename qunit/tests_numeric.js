@@ -59,6 +59,52 @@ export default function (qunit, Inputmask) {
     }
   );
 
+  ["5.23", "0.25", "-1234.5"].forEach(function (value) {
+    qunit.test(
+      `a dot in the prefix is not the radix point - ${value}`,
+      function (assert) {
+        assert.equal(
+          Inputmask.format(value, { alias: "numeric", prefix: "Rs. " }),
+          `${value.startsWith("-") ? "-" : ""}Rs. ${value.replace("-", "")}`
+        );
+      }
+    );
+  });
+
+  qunit.test(
+    "a dot in the prefix is not the radix point - enforceNegative",
+    function (assert) {
+      ["5.23", "0.25", "25"].forEach(function (value) {
+        assert.equal(
+          Inputmask.format(value, {
+            alias: "numeric",
+            prefix: "Rs. ",
+            enforceNegative: true
+          }),
+          `-Rs. ${value}`
+        );
+      });
+    }
+  );
+
+  qunit.test(
+    "a dot in the prefix is not the radix point - type 5. + blur",
+    function (assert) {
+      const done = assert.async();
+      $("#qunit-fixture").append('<input type="text" id="testmask" />');
+      const testmask = document.getElementById("testmask");
+      Inputmask("numeric", { prefix: "Rs. " }).mask(testmask);
+
+      testmask.focus();
+      setTimeout(function () {
+        $("#testmask").Type("5.");
+        testmask.blur();
+        assert.equal(testmask.value, "Rs. 5");
+        done();
+      }, 0);
+    }
+  );
+
   qunit.module("Numeric.Extensions - currency");
   qunit.test("currency - type 1234.56", function (assert) {
     const done = assert.async(),
