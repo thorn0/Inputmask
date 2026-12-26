@@ -1,6 +1,6 @@
 {
   "name": "@thorn0/inputmask",
-  "version": "5.1.0-beta.40-comind.2",
+  "version": "5.1.0-beta.40-comind.3",
   "description": "Temporary Comind fork of Inputmask: upstream 5.x ahead of its next npm version.",
   "main": "dist/inputmask.js",
   "module": "dist/esm/inputmask.mjs",
