@@ -862,4 +862,137 @@ export default function (qunit, Inputmask) {
       );
     }
   );
+
+  qunit.module("undoOnEscape");
+
+  [
+    { options: { mask: "99-99" }, value: "12" },
+    { options: { mask: "99-99" }, value: "" },
+    { options: { mask: "99-99", showMaskOnFocus: false }, value: "" },
+    {
+      options: { mask: "99[99]", greedy: true, showMaskOnFocus: false },
+      value: "12"
+    },
+    {
+      options: {
+        mask: "####",
+        definitions: { "#": { validator: "[0-9]", displayChar: "*" } }
+      },
+      value: "1234"
+    },
+    { options: { alias: "currency", suffix: " USD" }, value: "1234.56" },
+    { options: { alias: "numeric" }, value: "-12.34" },
+    { options: { alias: "currency" }, value: "" },
+    {
+      options: {
+        alias: "datetime",
+        inputFormat: "dd/MM/yyyy",
+        displayFormat: "yyyy-MM-dd"
+      },
+      value: "01/02/2025"
+    }
+  ].forEach(function ({ options, value }) {
+    qunit.test(
+      `escape reverts to the value before focus - "${value}" ${JSON.stringify(options)}`,
+      function (assert) {
+        const done = assert.async();
+        $("#qunit-fixture").append('<input type="text" id="testmask" />');
+        const testmask = document.getElementById("testmask");
+        Inputmask(options).mask(testmask);
+        testmask.value = value;
+        testmask.focus();
+        setTimeout(function () {
+          const shown = testmask.inputmask._valueGet(true),
+            unmasked = testmask.inputmask.unmaskedvalue();
+          $("#testmask").SendKey(keys.Backspace);
+          $("#testmask").Type("31");
+          assert.notEqual(testmask.inputmask.unmaskedvalue(), unmasked);
+
+          $("#testmask").SendKey(keys.Escape);
+          assert.equal(testmask.inputmask._valueGet(true), shown);
+          assert.equal(testmask.inputmask.unmaskedvalue(), unmasked);
+          done();
+        }, 0);
+      }
+    );
+  });
+
+  qunit.test(
+    "escape keeps a value that the page sets in a focused field",
+    function (assert) {
+      const done = assert.async();
+      $("#qunit-fixture").append('<input type="text" id="testmask" />');
+      const testmask = document.getElementById("testmask");
+      Inputmask("99-99").mask(testmask);
+      testmask.focus();
+      setTimeout(function () {
+        testmask.value = "12-34";
+        $("#testmask").SendKey(keys.Backspace);
+        $("#testmask").SendKey(keys.Escape);
+        assert.equal(testmask.value, "12-34");
+        done();
+      }, 0);
+    }
+  );
+
+  qunit.test(
+    "escape fires input and change only when it reverts",
+    function (assert) {
+      const done = assert.async(),
+        events = [];
+      $("#qunit-fixture").append('<input type="text" id="testmask" />');
+      const testmask = document.getElementById("testmask");
+      Inputmask("99-99").mask(testmask);
+      testmask.value = "12";
+      testmask.focus();
+      setTimeout(function () {
+        ["input", "change"].forEach((type) =>
+          $("#testmask").on(type, () =>
+            events.push(`${type} ${testmask.value}`)
+          )
+        );
+        $("#testmask").Type("3");
+        $("#testmask").SendKey(keys.Backspace);
+        events.length = 0;
+        $("#testmask").SendKey(keys.Escape);
+        assert.deepEqual(events, []);
+
+        $("#testmask").Type("3");
+        events.length = 0;
+        $("#testmask").SendKey(keys.Escape);
+        assert.deepEqual(events, ["input 12-__", "change 12-__"]);
+        done();
+      }, 0);
+    }
+  );
+
+  qunit.test(
+    "escape in a field that has the focus before masking",
+    function (assert) {
+      $("#qunit-fixture").append('<input type="text" id="testmask" />');
+      const testmask = document.getElementById("testmask");
+      testmask.focus();
+      Inputmask("99-99").mask(testmask);
+      $("#testmask").SendKey(keys.Escape);
+      assert.equal(testmask.inputmask._valueGet(true), "__-__");
+    }
+  );
+
+  qunit.test("typing after escape in an empty currency", function (assert) {
+    const done = assert.async();
+    $("#qunit-fixture").append('<input type="text" id="testmask" />');
+    const testmask = document.getElementById("testmask");
+    Inputmask("currency").mask(testmask);
+    testmask.focus();
+    $("#testmask").trigger("click");
+    setTimeout(function () {
+      $("#testmask").Type("1");
+      $("#testmask").SendKey(keys.Escape);
+      setTimeout(function () {
+        $("#testmask").Type("5");
+        assert.equal(testmask.value, "5.00");
+        done();
+      }, 0);
+    }, 0);
+  });
 }
