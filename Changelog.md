@@ -66,6 +66,7 @@
 - a dot in the prefix of a numeric field, e.g. `Rs. `, was taken for the radix point: `5.23` gave `Rs. 0.23`
 - typing in an empty numeric field could start in the decimals or in the suffix, depending on how it got the focus: `25` gave `0.25` or `5 m2`. Setting the value `25` could also give `5 m2`
 - an untouched numeric field with fixed decimals kept `0.00` after blur
+- padding decimals could change a value with a prefix or suffix. With `enforceDigitsOnBlur`, `6%` became `0.00%`. Deleting the `3` in `5.23 USD` gave `5.02 USD` #2725
 
 ### Tests
 

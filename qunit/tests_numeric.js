@@ -172,6 +172,188 @@ export default function (qunit, Inputmask) {
     }
   );
 
+  qunit.test(
+    "a dot in the prefix is not the radix point - enforceNegative + jitMasking + setValue 25",
+    function (assert) {
+      const $fixture = $("#qunit-fixture");
+      $fixture.append('<input type="text" id="testmask" />');
+      const testmask = document.getElementById("testmask");
+      Inputmask("numeric", {
+        prefix: "Rs. ",
+        suffix: " kr.",
+        jitMasking: true,
+        enforceNegative: true
+      }).mask(testmask);
+      testmask.inputmask.setValue("25");
+
+      assert.equal(testmask.value, "-Rs. 25 kr.", "Result " + testmask.value);
+    }
+  );
+
+  function testDigitsOnBlur(typed, result, options) {
+    testAfterFocus(
+      `enforceDigitsOnBlur - type ${typed} + blur gives ${result}`,
+      { alias: "numeric", digits: 3, enforceDigitsOnBlur: true, ...options },
+      function (input, assert) {
+        $(input).Type(typed);
+        input.blur();
+        assert.equal(input.value, result);
+      }
+    );
+  }
+
+  testDigitsOnBlur("6", "6,000%", { suffix: "%", radixPoint: "," }); // #2725
+  testDigitsOnBlur("6", "Rs. 6.000", { prefix: "Rs. " });
+  testDigitsOnBlur("5.23", "Rs.5.230", { prefix: "Rs." });
+  testDigitsOnBlur("-5.2", "-5.200 USD", { suffix: " USD" });
+  testDigitsOnBlur("6", "A-1 6.000", { prefix: "A-1 " });
+  testDigitsOnBlur("6", "(net) 6.000", {
+    prefix: "(net) ",
+    negationSymbol: { front: "(", back: ")" }
+  });
+  testDigitsOnBlur("-6", "--6.000", {
+    negationSymbol: { front: "--", back: "" }
+  });
+  testDigitsOnBlur("5.2-", "5.200 USD−", {
+    suffix: " USD",
+    negationSymbol: { front: "", back: "−" }
+  });
+  testDigitsOnBlur(".", "0.000%", { suffix: "%" });
+  testDigitsOnBlur("5", ".5 p.a. 2", { suffix: " p.a. 2", placeholder: "" });
+  testDigitsOnBlur("5.२", "Rs. 5.२00", { prefix: "Rs. " });
+  testDigitsOnBlur("-7", "-7%", {
+    suffix: "%",
+    digits: 0,
+    groupSeparator: " ",
+    jitMasking: 3
+  });
+  testDigitsOnBlur("5.2-", "(Rs. 5.200)", {
+    prefix: "Rs. ",
+    groupSeparator: ",",
+    negationSymbol: { front: "(", back: ")" }
+  });
+  testDigitsOnBlur("5.2-", "5.200~", {
+    negationSymbol: { front: "", back: "~" },
+    jitMasking: true
+  });
+  // digits are entered from right to left, the decimals stay as they are
+  testDigitsOnBlur("5", "$.5", {
+    prefix: "$",
+    numericInput: true,
+    placeholder: ""
+  });
+  testDigitsOnBlur("5", "-0.005 m2", {
+    suffix: " m2",
+    numericInput: true,
+    enforceNegative: true
+  });
+  // jitMasking leaves the prefix out
+  testDigitsOnBlur("1234", "1 234.000", {
+    prefix: "1 ",
+    groupSeparator: " ",
+    jitMasking: true
+  });
+  // the mask has to take the dot, or the zeros become a part of the integer
+  testDigitsOnBlur("6", "6.000", { digitsOptional: false, jitMasking: 1 });
+  testDigitsOnBlur("6", "6.000 m", {
+    suffix: " m",
+    digitsOptional: false,
+    jitMasking: true,
+    positionCaretOnClick: "none"
+  });
+  testDigitsOnBlur("7", "7.", {
+    digits: "0,3",
+    enforceDigitsOnBlur: false,
+    jitMasking: 3
+  });
+  // jitMasking shows a zero, but not the prefix
+  testDigitsOnBlur("6", "06.000%", {
+    prefix: "$",
+    suffix: "%",
+    groupSeparator: ",",
+    digitsOptional: false,
+    jitMasking: 3
+  });
+  // a sign that is only behind the number
+  testDigitsOnBlur("5.2-", "$5.200 m~", {
+    prefix: "$",
+    suffix: " m",
+    negationSymbol: { front: "", back: "~" },
+    jitMasking: true
+  });
+  // the mask takes no other dot than the one in the suffix
+  testDigitsOnBlur("6", "Rs. 6 p.a.", { prefix: "Rs. ", suffix: " p.a." });
+
+  testAfterFocus(
+    "numericInput - a minus in the suffix is not a sign",
+    { alias: "currency", numericInput: true, suffix: "-" },
+    function (input, assert) {
+      $(input).Type("-52");
+      $(input).SendKey(keys.Backspace);
+      assert.equal(input.value, "-0.50-");
+    }
+  );
+
+  ["", "5"].forEach(function (typed) {
+    testAfterFocus(
+      `currency with placeholder "" - type "${typed}" + clear + blur stays empty`,
+      { alias: "currency", placeholder: "", clearMaskOnLostFocus: false },
+      function (input, assert) {
+        $(input).Type(typed);
+        if (typed) $(input).SendKey(keys.Backspace);
+        input.blur();
+        assert.equal(input.inputmask.unmaskedvalue(), "");
+      }
+    );
+  });
+
+  [
+    { name: "tab", clicks: 0 },
+    { name: "two clicks", clicks: 2 },
+    { name: "no caret positioning", clicks: 1, positionCaretOnClick: "none" }
+  ].forEach(function ({ name, clicks, ...options }) {
+    qunit.test(
+      `5.23 USD - ${name} + backspace the 3 + blur`,
+      function (assert) {
+        const done = assert.async();
+        $("#qunit-fixture").append(
+          '<input type="text" id="testmask" value="5.23" />'
+        );
+        const testmask = document.getElementById("testmask");
+        Inputmask("currency", { suffix: " USD", ...options }).mask(testmask);
+
+        testmask.focus();
+        for (let i = 0; i < clicks; i++) $("#testmask").trigger("click");
+        setTimeout(function () {
+          $.caret(testmask, 4);
+          $("#testmask").SendKey(keys.Backspace);
+          assert.equal(testmask.value, "5.20 USD");
+          assert.equal($.caret(testmask).begin, 3);
+          testmask.blur();
+          assert.equal(testmask.value, "5.20 USD");
+          done();
+        }, 0);
+      }
+    );
+  });
+
+  qunit.test("Rs. 5.23 USD - delete in front of the dot", function (assert) {
+    const done = assert.async();
+    $("#qunit-fixture").append(
+      '<input type="text" id="testmask" value="5.23" />'
+    );
+    const testmask = document.getElementById("testmask");
+    Inputmask("currency", { prefix: "Rs. ", suffix: " USD" }).mask(testmask);
+
+    testmask.focus();
+    setTimeout(function () {
+      $.caret(testmask, 5);
+      $("#testmask").SendKey(keys.Delete);
+      assert.equal(testmask.value, "Rs. 5.30 USD");
+      done();
+    }, 0);
+  });
+
   qunit.module("Numeric.Extensions - currency");
   qunit.test("currency - type 1234.56", function (assert) {
     const done = assert.async(),
