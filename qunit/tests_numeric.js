@@ -293,6 +293,129 @@ export default function (qunit, Inputmask) {
     }
   );
 
+  function assertDecimal(assert, input, display, value) {
+    const options = input.inputmask.userOptions;
+    assert.strictEqual(input.inputmask._valueGet(true), display);
+    assert.strictEqual(input.value, value);
+    assert.true(Inputmask.isValid(display, options));
+    assert.strictEqual(Inputmask.unmask(display, options), value);
+  }
+
+  [
+    { typed: "1.25", key: keys.ArrowDown, expected: "0.25" },
+    { typed: "1.12", key: keys.ArrowDown, expected: "0.12" },
+    { typed: "-0.75", key: keys.ArrowUp, expected: "0.25" },
+    { typed: "1,25", key: keys.ArrowDown, expected: "0,25", radixPoint: "," }
+  ].forEach(function ({ typed, key, expected, radixPoint = "." }) {
+    const prefix = "0" + radixPoint;
+    testAfterFocus(
+      `decimal - ${typed} + Ctrl+${key} with prefix ${prefix}`,
+      { alias: "decimal", digits: 2, prefix, radixPoint, autoUnmask: true },
+      function (input, assert) {
+        $(input).Type(typed);
+        assert.strictEqual(input.value, typed);
+        $(input).SendKey(key, keys.Control);
+        assert.strictEqual(input.value, expected);
+        input.blur();
+        assertDecimal(assert, input, prefix + expected, expected);
+      }
+    );
+  });
+
+  testAfterFocus(
+    "decimal - multiplier shortcut with a comma radix",
+    { alias: "decimal", radixPoint: ",", groupSeparator: "." },
+    function (input, assert) {
+      $(input).Type("1,25k");
+      assert.strictEqual(input.value, "1.250");
+    }
+  );
+
+  [
+    {
+      options: { prefix: "0.", groupSeparator: ",", jitMasking: true },
+      expected: "-0.75"
+    },
+    {
+      options: { negationSymbol: { front: "", back: "~" } },
+      expected: "0.75~"
+    }
+  ].forEach(function ({ options, expected }) {
+    testAfterFocus(
+      `decimal - stepping twice across zero gives ${expected}`,
+      { alias: "decimal", digits: 2, autoUnmask: true, ...options },
+      function (input, assert) {
+        $(input).Type("1.25");
+        $(input).SendKey(keys.ArrowDown, keys.Control);
+        assertDecimal(assert, input, "0.25", "0.25");
+        $(input).SendKey(keys.ArrowDown, keys.Control);
+        assertDecimal(assert, input, expected, expected);
+      }
+    );
+  });
+
+  testAfterFocus(
+    "decimal - open-ended decimals survive validation after blur",
+    { alias: "decimal", digitsOptional: false },
+    function (input, assert) {
+      $(input).Type("12.34");
+      input.blur();
+      assertDecimal(assert, input, "12.34", "12.34");
+    }
+  );
+
+  testAfterFocus(
+    "indianns - inserting a digit adds a group before the sign is replayed",
+    "indianns",
+    function (input, assert) {
+      $(input).Type("-12345.67");
+      $.caret(input, 1);
+      $(input).SendKey("7");
+      assert.strictEqual(input.value, "-7,12,345.67");
+    }
+  );
+
+  [
+    { typed: "-25.", expected: "-25", display: "-0.25" },
+    { typed: "25.", expected: "25", display: "0.25" },
+    { typed: "-0.", expected: "0", display: "0.0" },
+    {
+      // Removing the radix must preserve digits beyond Number precision (#2715).
+      typed: "-9007199254740993.",
+      expected: "-9007199254740993",
+      display: "-0.9007199254740993"
+    },
+    {
+      typed: "-12345.",
+      expected: "-12345",
+      display: "-A-1 12,345",
+      options: { prefix: "A-1 ", groupSeparator: "," }
+    },
+    {
+      typed: "-25.",
+      expected: "(25)",
+      display: "(0.25 kg)",
+      options: { negationSymbol: { front: "(", back: ")" }, suffix: " kg" }
+    }
+  ].forEach(function ({ typed, expected, display, options }) {
+    testAfterFocus(
+      `decimal - leaving ${typed} with ArrowDown shows ${display}`,
+      {
+        alias: "decimal",
+        digits: 2,
+        prefix: "0.",
+        autoUnmask: true,
+        ...options
+      },
+      function (input, assert) {
+        $(input).Type(typed);
+        $(input).SendKey(keys.ArrowDown);
+        input.blur();
+        assertDecimal(assert, input, display, expected);
+      }
+    );
+  });
+
   function testDigitsOnBlur(typed, result, options) {
     testAfterFocus(
       `enforceDigitsOnBlur - type ${typed} + blur gives ${result}`,
