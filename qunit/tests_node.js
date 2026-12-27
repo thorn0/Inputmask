@@ -170,6 +170,55 @@ QUnit.test(
   }
 );
 
+QUnit.test(
+  "Headless numeric session: editing across group separators, selection, shortcuts, and ambiguous prefix",
+  function (assert) {
+    const Inputmask = require("../dist/inputmask").default;
+
+    const currency = new Inputmask("currency", { prefix: "$ " });
+    currency.input("1234.56");
+    assert.equal(currency.getValue(), "$ 1,234.56", "formatted currency");
+    assert.equal(currency.unmaskedvalue(), "1234.56", "unmasked currency");
+
+    // Insert digit inside integer part and verify caret jumps cleanly.
+    currency.setSelection(3, 3);
+    currency.input("9");
+    assert.equal(currency.getValue(), "$ 19,234.56", "inserted across group");
+    assert.deepEqual(
+      currency.getSelection(),
+      { begin: 4, end: 4 },
+      "caret tracks inserted digit"
+    );
+
+    // Delete selection spanning a group separator ("9,23").
+    currency.setSelection(3, 7);
+    currency.backspace();
+    assert.equal(currency.getValue(), "$ 14.56", "deleted across separator");
+
+    // Multiplier shortcut in headless mode.
+    currency.setValue("1.15");
+    currency.input("k");
+    assert.equal(currency.getValue(), "$ 1,150.00", "exact shortcut 1.15k");
+
+    // Indian numbering system with sign and front insertion.
+    const indian = new Inputmask("indianns");
+    indian.input("-12345.67");
+    indian.setSelection(1, 1);
+    indian.input("7");
+    assert.equal(indian.getValue(), "-7,12,345.67", "indianns front insert");
+
+    // Ambiguous "0." prefix with numeric setValue(0.25).
+    const prefixed = new Inputmask("decimal", {
+      digits: 2,
+      prefix: "0.",
+      autoUnmask: true
+    });
+    prefixed.setValue(0.25);
+    assert.equal(prefixed.getValue(), "0.0.25", "display keeps 0. prefix");
+    assert.equal(prefixed.unmaskedvalue(), "0.25", "unmasked keeps 0.25");
+  }
+);
+
 // Under the QUnit CLI the runner owns the start and the reporter. When run
 // directly with node, start here and derive the exit code from the results.
 if (!globalThis.QUnit) {

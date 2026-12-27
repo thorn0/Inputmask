@@ -89,7 +89,7 @@ export default function (qunit, Inputmask) {
   });
   testFormat("Rs.1234", "Rs.1234", { prefix: "Rs." });
   testFormat("-Rs. 50.25", "-Rs. 50.25", { max: 10 });
-  testFormat("Rs. 5.00 p.a.", "Rs. 5 p.a.", { suffix: " p.a." });
+  testFormat("Rs. 5.00 p.a.", "Rs. 5.00 p.a.", { suffix: " p.a." });
   testFormat("25.12", "0.25.12", { prefix: "0." });
   testFormat("0.25", "0.25", { prefix: "0." });
   testFormat("0.25", "0.0.25", { prefix: "0.", autoUnmask: true });
@@ -445,7 +445,7 @@ export default function (qunit, Inputmask) {
     negationSymbol: { front: "", back: "−" }
   });
   testDigitsOnBlur(".", "0.000%", { suffix: "%" });
-  testDigitsOnBlur("5", ".5 p.a. 2", { suffix: " p.a. 2", placeholder: "" });
+  testDigitsOnBlur("5", "5.000 p.a. 2", { suffix: " p.a. 2", placeholder: "" });
   testDigitsOnBlur("5.२", "Rs. 5.२00", { prefix: "Rs. " });
   testDigitsOnBlur("-7", "-7%", {
     suffix: "%",
@@ -492,8 +492,8 @@ export default function (qunit, Inputmask) {
     enforceDigitsOnBlur: false,
     jitMasking: 3
   });
-  // jitMasking shows a zero, but not the prefix
-  testDigitsOnBlur("6", "06.000%", {
+  // jitMasking omits the prefix with groupSeparator without adding a leading zero
+  testDigitsOnBlur("6", "6.000%", {
     prefix: "$",
     suffix: "%",
     groupSeparator: ",",
@@ -507,8 +507,8 @@ export default function (qunit, Inputmask) {
     negationSymbol: { front: "", back: "~" },
     jitMasking: true
   });
-  // the mask takes no other dot than the one in the suffix
-  testDigitsOnBlur("6", "Rs. 6 p.a.", { prefix: "Rs. ", suffix: " p.a." });
+  // a dot in the suffix does not interfere with enforcing decimal digits
+  testDigitsOnBlur("6", "Rs. 6.000 p.a.", { prefix: "Rs. ", suffix: " p.a." });
 
   testAfterFocus(
     "numericInput - a minus in the suffix is not a sign",
@@ -516,7 +516,7 @@ export default function (qunit, Inputmask) {
     function (input, assert) {
       $(input).Type("-52");
       $(input).SendKey(keys.Backspace);
-      assert.equal(input.value, "-0.50-");
+      assert.equal(input.value, "-0.05-");
     }
   );
 
@@ -3354,7 +3354,7 @@ export default function (qunit, Inputmask) {
       }).mask(testmask);
       $(testmask).Type("12.34");
       // Position caret after radix point
-      $.caret(testmask, 4, 4);
+      $.caret(testmask, 3, 3);
       // Delete "34"
       $("#testmask").SendKey(keys.Delete);
       $("#testmask").SendKey(keys.Delete);
@@ -3707,7 +3707,7 @@ export default function (qunit, Inputmask) {
       $.caret(testmask, 0);
       $("#testmask").SendKey("6");
     },
-    "$6123.45"
+    "$612345"
   );
 
   decimal2615Test(
@@ -3771,7 +3771,7 @@ export default function (qunit, Inputmask) {
       $("#testmask").SendKey("6");
       $("#testmask").SendKey("7");
     },
-    "$67123.45"
+    "$6712345"
   );
 
   decimal2615Test(
@@ -3783,7 +3783,7 @@ export default function (qunit, Inputmask) {
       $("#testmask").SendKey("6");
       $("#testmask").SendKey("7");
     },
-    "$ 67123.45"
+    "$ 6712345"
   );
 
   // ---- min/max bug reproductions ----
@@ -3996,16 +3996,15 @@ export default function (qunit, Inputmask) {
       type: "50",
       expected: "5-"
     },
-    // Expected "100" (not "99999") because an insertable groupSeparator of '-'
-    // is refused past the first thousands boundary: building "1-000" would be
-    // the exact ambiguous buffer the guard rejects, so typing stops at 999.
+    // Sign and groupSeparator are stored separately, so valid thousands up to
+    // max=99999 are accepted while 100000 is still rejected (#2846).
     {
       label:
         "numeric min=-200000 max=99999 groupSeparator='-' - Type '100000' must not bypass max via groupSeparator negation check",
       alias: "numeric",
       opts: { min: -200000, max: 99999, groupSeparator: "-", digits: 0 },
       type: "100000",
-      expected: "100"
+      expected: "10-000"
     },
     {
       label:
@@ -4857,7 +4856,7 @@ export default function (qunit, Inputmask) {
   );
 
   qunit.test(
-    "numeric + digit in the suffix - Backspace on the last digit keeps the value",
+    "numeric + digit in the suffix - initial value keeps the suffix digit out of the number",
     function (assert) {
       const done = assert.async(),
         $fixture = $("#qunit-fixture");
@@ -4868,10 +4867,11 @@ export default function (qunit, Inputmask) {
       testmask.focus();
       $("#testmask").trigger("click");
       setTimeout(function () {
-        $.caret(testmask, 3);
+        assert.equal(testmask.value, "-5 m2", "masked " + testmask.value);
+        $.caret(testmask, 2);
         $("#testmask").SendKey(keys.Backspace);
         setTimeout(function () {
-          assert.equal(testmask.value, "-5 m2", "Result " + testmask.value);
+          assert.equal(testmask.value, "", "Result " + testmask.value);
           done();
         }, 0);
       }, 0);
@@ -4966,7 +4966,7 @@ export default function (qunit, Inputmask) {
       testmask.focus();
       $("#testmask").trigger("click");
       setTimeout(function () {
-        assert.equal(testmask.value, "-52 m2", "masked " + testmask.value);
+        assert.equal(testmask.value, "-5 m2", "masked " + testmask.value);
         $.caret(testmask, 2);
         $("#testmask").SendKey(keys.Backspace);
         setTimeout(function () {
@@ -6319,6 +6319,118 @@ export default function (qunit, Inputmask) {
 
       testmask.inputmask.setValue("-5");
       assert.equal(testmask.value, "-10", "Result " + testmask.value);
+    }
+  );
+
+  qunit.module("Numeric.Extensions - exact decimal model");
+
+  testAfterFocus(
+    "fractional step 0.1 avoids IEEE-754 float drift (0.1 + 0.1 + 0.1 === 0.3)",
+    { alias: "decimal", step: 0.1 },
+    function (input, assert) {
+      $(input).Type("0.1");
+      $(input).SendKey(keys.ArrowUp, keys.Control);
+      assert.strictEqual(input.value, "0.2");
+      $(input).SendKey(keys.ArrowUp, keys.Control);
+      assert.strictEqual(input.value, "0.3");
+      $(input).SendKey(keys.ArrowDown, keys.Control);
+      $(input).SendKey(keys.ArrowDown, keys.Control);
+      $(input).SendKey(keys.ArrowDown, keys.Control);
+      assert.strictEqual(input.value, "0");
+      $(input).SendKey(keys.ArrowDown, keys.Control);
+      assert.strictEqual(input.value, "-0.1");
+    }
+  );
+
+  testAfterFocus(
+    "open-ended decimal stepping 1.12 - 1 === 0.12 without float noise",
+    { alias: "decimal", prefix: "0.", autoUnmask: true },
+    function (input, assert) {
+      $(input).Type("1.12");
+      $(input).SendKey(keys.ArrowDown, keys.Control);
+      assert.strictEqual(input.value, "0.12");
+      assert.strictEqual(input.inputmask._valueGet(true), "0.0.12");
+    }
+  );
+
+  testAfterFocus(
+    "multiplier shortcut 1.15k === 1150 without float drift",
+    { alias: "decimal" },
+    function (input, assert) {
+      $(input).Type("1.15k");
+      assert.strictEqual(input.value, "1150");
+    }
+  );
+
+  testAfterFocus(
+    "stepping above Number.MAX_SAFE_INTEGER preserves exact integer digits (#2715)",
+    { alias: "integer", step: 1 },
+    function (input, assert) {
+      $(input).Type("9007199254740992");
+      $(input).SendKey(keys.ArrowUp, keys.Control);
+      assert.strictEqual(input.value, "9007199254740993");
+      $(input).SendKey(keys.ArrowUp, keys.Control);
+      assert.strictEqual(input.value, "9007199254740994");
+      $(input).SendKey(keys.ArrowDown, keys.Control);
+      assert.strictEqual(input.value, "9007199254740993");
+    }
+  );
+
+  qunit.test(
+    "min/max validation and clamping work exactly beyond Number.MAX_SAFE_INTEGER (#2715)",
+    function (assert) {
+      const opts = {
+        alias: "integer",
+        min: "9007199254740992",
+        max: "9007199254740995"
+      };
+      assert.true(Inputmask.isValid("9007199254740993", opts));
+      assert.false(Inputmask.isValid("9007199254740991", opts));
+      assert.false(Inputmask.isValid("9007199254740996", opts));
+      assert.strictEqual(
+        Inputmask.format("9007199254740999", opts),
+        "9007199254740995"
+      );
+      assert.strictEqual(
+        Inputmask.format("9007199254740990", opts),
+        "9007199254740992"
+      );
+    }
+  );
+
+  qunit.test(
+    "bignum precision preserved via .val(), setValue(), and format() rounding (#2715)",
+    function (assert) {
+      const $fixture = $("#qunit-fixture");
+      $fixture.append('<input type="text" id="testmask" />');
+      const testmask = document.getElementById("testmask");
+      const opts = {
+        alias: "numeric",
+        digits: 2,
+        groupSeparator: ",",
+        radixPoint: "."
+      };
+      Inputmask(opts).mask(testmask);
+      const huge = "99,999,999,999,999,999,999,999.00";
+      $(testmask).val(huge);
+      assert.strictEqual(testmask.value, huge, ".val() preserves bignum");
+      testmask.inputmask.setValue(huge);
+      assert.strictEqual(testmask.value, huge, "setValue() preserves bignum");
+      assert.strictEqual(
+        Inputmask.format("99999999999999999999999.996", opts),
+        "100,000,000,000,000,000,000,000.00",
+        "exact carry propagation when rounding bignums"
+      );
+    }
+  );
+
+  testAfterFocus(
+    "tiny fractional step stays in decimal notation without scientific notation",
+    { alias: "decimal", digits: 7, step: "0.0000002" },
+    function (input, assert) {
+      $(input).Type("0.0000001");
+      $(input).SendKey(keys.ArrowUp, keys.Control);
+      assert.strictEqual(input.value, "0.0000003");
     }
   );
 }

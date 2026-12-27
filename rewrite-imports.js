@@ -31,12 +31,10 @@ const extensionImports = {
     "../dependencyLibs/inputmask.dependencyLib": { default: "dependencyLib" }
   },
   "numeric.js": {
+    "../core/defaults": { default: "defaults" },
     "../core/definitions": { default: "definitions" },
-    "../core/escapeRegex": { named: ["escapeRegex"] },
     "../core/inputmask": { named: ["aliases"] },
     "../core/keycode": { named: ["keys"] },
-    "../core/rule-engine": { named: ["seekNext"] },
-    "../core/validation": { named: ["isValid", "revalidateMask"] },
     "../dependencyLibs/inputmask.dependencyLib": { default: "dependencyLib" }
   },
   "ssn.js": {
@@ -132,6 +130,14 @@ function rewriteImports(code, id) {
     rewritten = rewritten.replace(
       /from\s+["']\.\/definitions["']/g,
       'from "./definitions.mjs"'
+    );
+  }
+
+  // Handle numeric.js internal engine import (bundled inline into numeric.mjs)
+  if (id.includes("numeric.js")) {
+    rewritten = rewritten.replace(
+      /from\s+["']\.\/numeric-engine["']/g,
+      'from "../extensions/numeric-engine"'
     );
   }
 
