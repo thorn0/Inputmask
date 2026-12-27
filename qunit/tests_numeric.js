@@ -172,6 +172,45 @@ export default function (qunit, Inputmask) {
     }
   );
 
+  [
+    { typed: "-05", result: "-$5", prefix: "$", groupSeparator: "," },
+    { typed: "05", result: "A10 5", prefix: "A10 " },
+    { typed: "-05", result: "-A10 5", prefix: "A10 " },
+    { typed: "-05", result: "-AB15", prefix: "AB1", shiftPositions: false }
+  ].forEach(function ({ typed, result, ...options }) {
+    testAfterFocus(
+      `leading zero in front of the number - type ${typed} + blur gives ${result}`,
+      { alias: "numeric", ...options },
+      function (input, assert) {
+        const done = assert.async();
+        $(input).Type(typed);
+        input.blur();
+        setTimeout(function () {
+          assert.equal(input.value, result);
+          done();
+        }, 5);
+      }
+    );
+  });
+
+  testFormat("-05", "-5", {
+    alias: "integer",
+    prefix: "",
+    groupSeparator: ",",
+    jitMasking: 3
+  });
+
+  testAfterFocus(
+    "leading zero in front of the number - the - in the prefix is not the sign",
+    { alias: "integer", prefix: "A-1 ", groupSeparator: "," },
+    function (input, assert) {
+      $(input).Type("5-");
+      $.caret(input, input.value.indexOf("5"));
+      $(input).Type("0");
+      assert.equal(input.inputmask.unmaskedvalue(), "-5");
+    }
+  );
+
   qunit.test(
     "a dot in the prefix is not the radix point - enforceNegative + jitMasking + setValue 25",
     function (assert) {
