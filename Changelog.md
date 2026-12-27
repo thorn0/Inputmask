@@ -64,12 +64,14 @@
 - cutting a selection was handled twice, once by the mask and once by the native cut, which could leave the field in an inconsistent state; the native cut is now cancelled and the selected value is written to the clipboard from the cut handler, also on a non-secure page where the Clipboard API is unavailable #1314
 - a field that lost the focus right after getting it could keep showing the empty mask #2552
 - keys typed right after a focus or a click could get lost or end up in the wrong place
-- with `positionCaretOnTab: false` the value that tab selects lost its selection when focus rewrites it, e.g. from the `displayFormat` to the `inputFormat` of a date
-- escape did not revert to the value before focus and could change a numeric value: `25 USD` became `0.25 USD`
 - typing `32` behind `5.` in a numeric field with `digits: "0,3"` and a `groupSeparator` gave `0.532`
 - a dot in the prefix of a numeric field, e.g. `Rs. `, was taken for the radix point: `5.23` gave `Rs. 0.23`
 - typing in an empty numeric field could start in the decimals or in the suffix, depending on how it got the focus: `25` gave `0.25` or `5 m2`. Setting the value `25` could also give `5 m2`
 - an untouched numeric field with fixed decimals kept `0.00` after blur
+- filling up the decimals of a numeric field with a prefix or suffix could change the value: with `enforceDigitsOnBlur`, `6%` became `0.00%` on blur, and deleting the `3` of `5.23 USD` gave `5.02 USD` #2725
+- a leading zero could remove a part of the prefix: `-05` lost the `$` on blur when a `groupSeparator` was set, and `05` lost the `0` of the prefix `A10 `
+- escape did not revert to the value before focus and could change a numeric value: `25 USD` became `0.25 USD`
+- with `positionCaretOnTab: false` the value that tab selects lost its selection when focus rewrites it, e.g. from the `displayFormat` to the `inputFormat` of a date
 
 ### Tests
 

@@ -36,7 +36,7 @@ const extensionImports = {
     "../core/inputmask": { named: ["aliases"] },
     "../core/keycode": { named: ["keys"] },
     "../core/rule-engine": { named: ["seekNext"] },
-    "../core/validation": { named: ["isValid"] },
+    "../core/validation": { named: ["isValid", "revalidateMask"] },
     "../dependencyLibs/inputmask.dependencyLib": { default: "dependencyLib" }
   },
   "ssn.js": {
