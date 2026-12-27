@@ -61,4 +61,4 @@ jobs:
         with:
           name: npm-package
       - name: Publish with npm trusted publishing
-        run: npm publish "thorn0-inputmask-${GITHUB_REF_NAME#v}.tgz" --access public --tag next --provenance --ignore-scripts
+        run: npm publish "thorn0-inputmask-${GITHUB_REF_NAME#v}.tgz" --access public --tag latest --provenance --ignore-scripts
