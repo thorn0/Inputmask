@@ -216,6 +216,19 @@ QUnit.test(
     prefixed.setValue(0.25);
     assert.equal(prefixed.getValue(), "0.0.25", "display keeps 0. prefix");
     assert.equal(prefixed.unmaskedvalue(), "0.25", "unmasked keeps 0.25");
+
+    // Headless setValue() invokes onBeforeMask for non-numeric text masks too.
+    let beforeMaskCalled = false;
+    const textIm = new Inputmask({
+      mask: "999",
+      onBeforeMask() {
+        beforeMaskCalled = true;
+        return "777";
+      }
+    });
+    textIm.setValue("123");
+    assert.strictEqual(beforeMaskCalled, true, "text setValue runs onBeforeMask");
+    assert.strictEqual(textIm.getValue(), "777", "text setValue applies onBeforeMask");
   }
 );
 

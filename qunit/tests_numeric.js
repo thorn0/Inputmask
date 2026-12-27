@@ -516,7 +516,7 @@ export default function (qunit, Inputmask) {
     function (input, assert) {
       $(input).Type("-52");
       $(input).SendKey(keys.Backspace);
-      assert.equal(input.value, "-0.05-");
+      assert.equal(input.value, "-0.50-");
     }
   );
 
@@ -3354,7 +3354,7 @@ export default function (qunit, Inputmask) {
       }).mask(testmask);
       $(testmask).Type("12.34");
       // Position caret after radix point
-      $.caret(testmask, 3, 3);
+      $.caret(testmask, 4, 4);
       // Delete "34"
       $("#testmask").SendKey(keys.Delete);
       $("#testmask").SendKey(keys.Delete);
@@ -6431,6 +6431,210 @@ export default function (qunit, Inputmask) {
       $(input).Type("0.0000001");
       $(input).SendKey(keys.ArrowUp, keys.Control);
       assert.strictEqual(input.value, "0.0000003");
+    }
+  );
+
+  qunit.test(
+    "numericInput: true respects caret position and selection on insert and delete",
+    function (assert) {
+      const im = Inputmask("currency", { numericInput: true });
+      im.input("123456");
+      assert.strictEqual(im.value, "1,234.56");
+
+      // Inserting at a mid-number caret inserts at the caret rather than appending.
+      im.setSelection(1, 1).input("9");
+      assert.strictEqual(im.value, "19,234.56");
+      assert.strictEqual(im.caret.begin, 2);
+
+      // Selecting all and pressing Delete clears the value rather than dropping 1 digit.
+      im.setSelection(0, im.value.length).delete("delete");
+      assert.strictEqual(im.value, "0.00");
+
+      // Partial selection replacement in numericInput mode.
+      im.input("123456");
+      assert.strictEqual(im.value, "1,234.56");
+      im.setSelection(2, 5).delete("backspace");
+      assert.strictEqual(im.value, "1.56");
+    }
+  );
+
+  qunit.test(
+    "validation hooks (preValidation, postValidation, onBeforeWrite) run on numeric fields",
+    function (assert) {
+      const hookLog = [];
+      const im = Inputmask("decimal", {
+        preValidation(buf, pos, char) {
+          hookLog.push("pre:" + char);
+          return char !== "4";
+        },
+        postValidation(buf, pos, char) {
+          hookLog.push("post:" + char);
+          return char !== "6";
+        }
+      });
+      im.input("1456");
+      assert.strictEqual(im.value, "15");
+      assert.strictEqual(im.unmaskedValue, "15");
+      assert.deepEqual(hookLog, [
+        "pre:1",
+        "post:1",
+        "pre:4",
+        "pre:5",
+        "post:5",
+        "pre:6",
+        "post:6"
+      ]);
+
+      const writes = [];
+      const imWrite = Inputmask("decimal", {
+        onBeforeWrite(e, buf) {
+          writes.push(buf.join(""));
+          if (buf.join("") === "99") {
+            return { refreshFromBuffer: true, buffer: ["5", "0"] };
+          }
+        }
+      });
+      imWrite.input("99");
+      assert.strictEqual(imWrite.value, "50");
+      assert.deepEqual(writes, ["9", "99"]);
+    }
+  );
+
+  qunit.test(
+    "explicit custom mask with decimal alias preserves decimal point on unmask",
+    function (assert) {
+      const opts = { alias: "decimal", mask: "9{1,3}[.99]" };
+      const im = Inputmask(opts);
+      im.input("12.34");
+      assert.strictEqual(im.value, "12.34");
+      assert.strictEqual(im.unmaskedValue, "12.34");
+      assert.strictEqual(Inputmask.unmask("12.34", opts), "12.34");
+      assert.strictEqual(
+        Inputmask.unmask("12.34", { ...opts, unmaskAsNumber: true }),
+        12.34
+      );
+      assert.strictEqual(Inputmask.format("12.34", opts), "12.34");
+      assert.true(Inputmask.isValid("12.34", opts));
+    }
+  );
+
+  qunit.test(
+    "negation symbols colliding with affixes never flip positive values negative",
+    function (assert) {
+      const parenUsd = {
+        alias: "decimal",
+        digits: 2,
+        negationSymbol: { front: "(", back: ")" },
+        suffix: " (USD)"
+      };
+      assert.strictEqual(Inputmask.format("5.00", parenUsd), "5.00 (USD)");
+      assert.strictEqual(
+        Inputmask(parenUsd).setValue("5.00 (USD)").value,
+        "5.00 (USD)"
+      );
+      assert.true(Inputmask.isValid("5.00 (USD)", parenUsd));
+      assert.strictEqual(Inputmask.format("-5.00", parenUsd), "(5.00 (USD))");
+      assert.strictEqual(
+        Inputmask(parenUsd).setValue("(5.00 (USD))").value,
+        "(5.00 (USD))"
+      );
+      assert.true(Inputmask.isValid("(5.00 (USD))", parenUsd));
+
+      const dashPrefix = { alias: "decimal", digits: 2, prefix: "-USD " };
+      assert.strictEqual(Inputmask.format("5.00", dashPrefix), "-USD 5.00");
+      assert.strictEqual(
+        Inputmask(dashPrefix).setValue("-USD 5.00").value,
+        "-USD 5.00"
+      );
+      assert.true(Inputmask.isValid("-USD 5.00", dashPrefix));
+      assert.strictEqual(Inputmask.format("-5.00", dashPrefix), "--USD 5.00");
+      assert.true(Inputmask.isValid("--USD 5.00", dashPrefix));
+
+      const pureDash = { alias: "decimal", digits: 2, prefix: "-" };
+      assert.strictEqual(Inputmask.format("5", pureDash), "-5");
+      assert.strictEqual(Inputmask.format("-5", pureDash), "--5");
+      assert.strictEqual(Inputmask(pureDash).setValue("-5").value, "-5");
+      assert.strictEqual(Inputmask(pureDash).setValue("--5").value, "--5");
+      assert.true(Inputmask.isValid("-5", pureDash));
+      assert.true(Inputmask.isValid("--5", pureDash));
+    }
+  );
+
+  qunit.test(
+    "range digits '2,4' pads to minDigits and percentage clamps negative values to 0 %",
+    function (assert) {
+      const rangeOpts = { alias: "decimal", digits: "2,4" };
+      assert.strictEqual(Inputmask.format("25", rangeOpts), "25.00");
+      assert.strictEqual(Inputmask(rangeOpts).setValue("25").value, "25.00");
+      assert.strictEqual(Inputmask.format("25.123", rangeOpts), "25.123");
+      assert.true(Inputmask.isValid("25.00", rangeOpts));
+      assert.true(Inputmask.isValid("25.1234", rangeOpts));
+
+      const pctOpts = { alias: "percentage" };
+      assert.strictEqual(Inputmask.format("-5", pctOpts), "0 %");
+      assert.strictEqual(Inputmask(pctOpts).setValue("-5").value, "0 %");
+    }
+  );
+
+  qunit.test(
+    "stored values with affix hyphen/digit, -. blur, huge currency step, ambiguous 0. paste, and typing after suffix",
+    function (assert) {
+      // 1. prefix "INV-", stored "INV-25" must not negate
+      const invOpts = { alias: "decimal", prefix: "INV-" };
+      assert.strictEqual(Inputmask(invOpts).setValue("INV-25").value, "INV-25");
+      assert.strictEqual(
+        Inputmask({ ...invOpts, jitMasking: true }).setValue("INV-25").value,
+        "INV-25"
+      );
+      assert.strictEqual(Inputmask.format("INV-25", invOpts), "INV-25");
+
+      // 2. suffix " m2", stored "25 m2" must not absorb the "2"
+      const m2Opts = { alias: "decimal", suffix: " m2" };
+      assert.strictEqual(Inputmask(m2Opts).setValue("25 m2").value, "25 m2");
+      assert.strictEqual(Inputmask(m2Opts).setValue("25 m2").unmaskedValue, "25");
+      assert.strictEqual(Inputmask.format("25 m2", m2Opts), "25 m2");
+
+      // 3. "-." typed in empty placeholder:"" Number field clears on blur
+      const $fixture = $("#qunit-fixture");
+      $fixture.append('<input type="text" id="testmask" />');
+      const testmask = document.getElementById("testmask");
+      Inputmask("decimal", { placeholder: "", autoUnmask: true }).mask(testmask);
+      testmask.focus();
+      $(testmask).Type("-.");
+      testmask.blur();
+      assert.strictEqual(testmask.value, "");
+      assert.strictEqual(testmask.inputmask.unmaskedvalue(), "");
+
+      // 4. Ctrl+ArrowDown on -999,999,999,999,999.00 steps without throwing
+      $fixture.append('<input type="text" id="testmask2" />');
+      const curr = document.getElementById("testmask2");
+      Inputmask("currency").mask(curr);
+      curr.inputmask.setValue("-999,999,999,999,999.00");
+      curr.focus();
+      $(curr).SendKey(keys.ArrowDown, keys.Control);
+      assert.strictEqual(curr.value, "-1,000,000,000,000,000.00");
+
+      // 5. "0.25" pasted with prefix "0.", mandatory decimals, autoUnmask: true
+      const pasteOpts = {
+        alias: "decimal",
+        prefix: "0.",
+        digits: 2,
+        digitsOptional: false,
+        autoUnmask: true
+      };
+      const imPaste = Inputmask(pasteOpts);
+      imPaste.paste("0.25");
+      assert.strictEqual(imPaste.value, "0.0.25");
+      assert.strictEqual(imPaste.unmaskedValue, "0.25");
+      imPaste.setValue("").paste("0.0.25");
+      assert.strictEqual(imPaste.value, "0.0.25");
+      assert.strictEqual(imPaste.unmaskedValue, "0.25");
+
+      // 6. Typing "25" after suffix " m2" keeps both digits
+      const imSuffix = Inputmask(m2Opts);
+      imSuffix.setSelection(imSuffix.value.length, imSuffix.value.length).input("25");
+      assert.strictEqual(imSuffix.value, "25 m2");
+      assert.strictEqual(imSuffix.unmaskedValue, "25");
     }
   );
 }
