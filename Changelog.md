@@ -67,6 +67,7 @@
 - typing in an empty numeric field could start in the decimals or in the suffix, depending on how it got the focus: `25` gave `0.25` or `5 m2`. Setting the value `25` could also give `5 m2`
 - an untouched numeric field with fixed decimals kept `0.00` after blur
 - filling up the decimals of a numeric field with a prefix or suffix could change the value: with `enforceDigitsOnBlur`, `6%` became `0.00%` on blur, and deleting the `3` of `5.23 USD` gave `5.02 USD` #2725
+- a leading zero could remove a part of the prefix: `-05` lost the `$` on blur when a `groupSeparator` was set, and `05` lost the `0` of the prefix `A10 `
 
 ### Tests
 
