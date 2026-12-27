@@ -90,6 +90,14 @@ export default function (qunit, Inputmask) {
   testFormat("Rs.1234", "Rs.1234", { prefix: "Rs." });
   testFormat("-Rs. 50.25", "-Rs. 50.25", { max: 10 });
   testFormat("Rs. 5.00 p.a.", "Rs. 5 p.a.", { suffix: " p.a." });
+  testFormat("25.12", "0.25.12", { prefix: "0." });
+  testFormat("0.25", "0.25", { prefix: "0." });
+  testFormat("0.25", "0.0.25", { prefix: "0.", autoUnmask: true });
+  testFormat("0.25", "0.0.25", {
+    prefix: "0.",
+    digits: 2,
+    digitsOptional: false
+  });
   // jitMasking leaves this prefix out, the "0." belongs to the number
   testFormat(0.25, "0.25", {
     prefix: "0.",
@@ -226,6 +234,62 @@ export default function (qunit, Inputmask) {
       testmask.inputmask.setValue("25");
 
       assert.equal(testmask.value, "-Rs. 25 kr.", "Result " + testmask.value);
+    }
+  );
+
+  qunit.test(
+    "a dot in the prefix is not the radix point - autoUnmask + isValid + unmask",
+    function (assert) {
+      const options = { alias: "numeric", prefix: "0.", autoUnmask: true };
+      assert.equal(Inputmask.format("25", options), "0.25");
+      assert.equal(Inputmask.isValid("0.25", options), true);
+      assert.equal(Inputmask.unmask("0.25", options), "25");
+
+      options.alias = "currency";
+      options.digits = 0;
+      assert.equal(Inputmask.isValid("0.25", options), true);
+      assert.equal(Inputmask.unmask("0.25", options), "25");
+    }
+  );
+
+  qunit.test(
+    "a dot in the prefix is not the radix point - autoUnmask + rejected paste",
+    function (assert) {
+      const done = assert.async();
+      $("#qunit-fixture").append('<input type="text" id="testmask" />');
+      const testmask = document.getElementById("testmask");
+      Inputmask("numeric", {
+        prefix: "0.",
+        autoUnmask: true,
+        onBeforePaste: () => false
+      }).mask(testmask);
+
+      testmask.value = "25";
+      testmask.focus();
+      $("#testmask").paste("1");
+      setTimeout(function () {
+        assert.equal(testmask.value, "25");
+        done();
+      }, 0);
+    }
+  );
+
+  qunit.test(
+    "a dot in the prefix is not the radix point - autoUnmask + focus + blur",
+    function (assert) {
+      const done = assert.async();
+      $("#qunit-fixture").append(
+        '<input type="text" id="testmask" value="25.12" />'
+      );
+      const testmask = document.getElementById("testmask");
+      Inputmask("decimal", { prefix: "0.", autoUnmask: true }).mask(testmask);
+
+      testmask.focus();
+      setTimeout(function () {
+        testmask.blur();
+        assert.equal(testmask.value, "25.12");
+        done();
+      }, 0);
     }
   );
 

@@ -26,6 +26,7 @@
 - a multi-char `placeholder` string is mapped onto the mask tokens by index, so it lines up with an ungrouped mask only. Use a placeholder map for a mask with groups or quantifiers
 - `caret()`, `checkVal()` and `writeBuffer()` no longer depend on DOM globals or element references; in-memory caret tracking is kept when there is no element
 - headless `setValue()` runs `onBeforeMask` like the DOM path
+- `onBeforeMask` gets a third argument `isMasked`: `true` when the value is what the field shows, as in `isValid()`, `unmask()` or a paste
 - headless `input()`/`delete()` use the core keystroke logic directly and no longer fire `onKeyDown`
 - source split into `lib/core/` (DOM-free engine: lexer, validation, positioning, key processing, input handling) and `lib/dom/` (browser driver: event handlers/binding, element patching, environment sniffing)
 - the headless class (`lib/core/inputmask.js`) has no `lib/dom/` imports; the element-bound `mask`/`remove` methods and `remove`/`setValue` statics attach from `lib/dom/attach.js`, wired by the `lib/index.js` entry
@@ -64,6 +65,7 @@
 - cutting a selection was handled twice, once by the mask and once by the native cut, which could leave the field in an inconsistent state; the native cut is now cancelled and the selected value is written to the clipboard from the cut handler, also on a non-secure page where the Clipboard API is unavailable #1314
 - typing `32` behind `5.` in a numeric field with `digits: "0,3"` and a `groupSeparator` gave `0.532`
 - a dot in the prefix of a numeric field, e.g. `Rs. `, was taken for the radix point: `5.23` gave `Rs. 0.23`
+- a numeric field with a prefix like `0.` lost digits: `25.12` became `12`. With `jitMasking` this can still happen
 - typing in an empty numeric field could start in the decimals or in the suffix, depending on how it got the focus: `25` gave `0.25` or `5 m2`. Setting the value `25` could also give `5 m2`
 - an untouched numeric field with fixed decimals kept `0.00` after blur
 - padding decimals could change a value with a prefix or suffix. With `enforceDigitsOnBlur`, `6%` became `0.00%`. Deleting the `3` in `5.23 USD` gave `5.02 USD` #2725
