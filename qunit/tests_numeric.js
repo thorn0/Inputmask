@@ -178,6 +178,68 @@ export default function (qunit, Inputmask) {
     );
   });
 
+  [
+    { typed: "-05", result: "-$5", prefix: "$", groupSeparator: "," },
+    { typed: "05", result: "A10 5", prefix: "A10 " },
+    { typed: "-05", result: "-A10 5", prefix: "A10 " },
+    { typed: "-05", result: "-AB15", prefix: "AB1", shiftPositions: false }
+  ].forEach(function ({ typed, result, ...options }) {
+    qunit.test(
+      `leading zero in front of the number - type ${typed} + blur gives ${result}`,
+      function (assert) {
+        const done = assert.async();
+        $("#qunit-fixture").append('<input type="text" id="testmask" />');
+        const testmask = document.getElementById("testmask");
+        Inputmask("numeric", options).mask(testmask);
+
+        testmask.focus();
+        setTimeout(function () {
+          $("#testmask").Type(typed);
+          testmask.blur();
+          setTimeout(function () {
+            assert.equal(testmask.value, result);
+            done();
+          }, 5);
+        }, 0);
+      }
+    );
+  });
+
+  qunit.test(
+    "leading zero in front of the number - jitMasking does not show it again",
+    function (assert) {
+      assert.equal(
+        Inputmask.format("-05", {
+          alias: "integer",
+          groupSeparator: ",",
+          jitMasking: 3
+        }),
+        "-5"
+      );
+    }
+  );
+
+  qunit.test(
+    "leading zero in front of the number - the - in the prefix is not the sign",
+    function (assert) {
+      const done = assert.async();
+      $("#qunit-fixture").append('<input type="text" id="testmask" />');
+      const testmask = document.getElementById("testmask");
+      Inputmask("integer", { prefix: "A-1 ", groupSeparator: "," }).mask(
+        testmask
+      );
+
+      testmask.focus();
+      setTimeout(function () {
+        $("#testmask").Type("5-");
+        $.caret(testmask, testmask.value.indexOf("5"));
+        $("#testmask").Type("0");
+        assert.equal(testmask.inputmask.unmaskedvalue(), "-5");
+        done();
+      }, 0);
+    }
+  );
+
   qunit.test(
     "a dot in the prefix is not the radix point - enforceNegative + jitMasking + setValue 25",
     function (assert) {
