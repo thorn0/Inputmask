@@ -37,84 +37,120 @@ export default function (qunit, Inputmask) {
       done();
     }, 0);
   });
-  qunit.test(
-    "numeric with a variable number of digits and a groupSeparator - type 32 behind 5.",
-    function (assert) {
-      const done = assert.async();
-      $("#qunit-fixture").append(
-        '<input type="text" id="testmask" value="5" />'
-      );
-      const testmask = document.getElementById("testmask");
-      Inputmask({ alias: "numeric", digits: "0,3", groupSeparator: "," }).mask(
-        testmask
-      );
 
-      testmask.focus();
+  qunit.test('numeric - type 32 after 5. with digits "0,3"', function (assert) {
+    const done = assert.async();
+    $("#qunit-fixture").append('<input type="text" id="testmask" value="5" />');
+    const input = document.getElementById("testmask");
+    Inputmask("numeric", { digits: "0,3", groupSeparator: "," }).mask(input);
+
+    input.focus();
+    setTimeout(function () {
+      $.caret(input, 2);
+      $(input).Type("32");
+      assert.equal(input.value, "5.32");
+      done();
+    }, 0);
+  });
+
+  function testAfterFocus(name, options, run, focus = {}) {
+    qunit.test(name, function (assert) {
+      const done = assert.async(),
+        im = Inputmask(options);
+      $("#qunit-fixture").append('<input type="text" id="testmask" />');
+      const input = document.getElementById("testmask");
+
+      if (!focus.maskLast) im.mask(input);
+      if (focus.pointerOver) $(input).trigger("mouseenter");
+      input.focus();
+      if (focus.maskLast) im.mask(input);
       setTimeout(function () {
-        $.caret(testmask, 2);
-        $("#testmask").Type("32");
-        assert.equal(testmask.value, "5.32");
+        run(input, assert);
         done();
       }, 0);
+    });
+  }
+
+  function testFormat(value, expected, opts) {
+    qunit.test(`format ${value} as ${expected}`, function (assert) {
+      assert.equal(
+        Inputmask.format(value, { alias: "numeric", prefix: "Rs. ", ...opts }),
+        expected
+      );
+    });
+  }
+
+  testFormat("5.23", "Rs. 5.23");
+  testFormat("0.25", "Rs. 0.25");
+  testFormat("-1234.5", "-Rs. 1234.5");
+  testFormat("-5.2", "(Rs. 5.2)", {
+    groupSeparator: ",",
+    negationSymbol: { front: "(", back: ")" }
+  });
+  testFormat("Rs.1234", "Rs.1234", { prefix: "Rs." });
+  testFormat("-Rs. 50.25", "-Rs. 50.25", { max: 10 });
+  testFormat("Rs. 5.00 p.a.", "Rs. 5 p.a.", { suffix: " p.a." });
+  // jitMasking leaves this prefix out, the "0." belongs to the number
+  testFormat(0.25, "0.25", {
+    prefix: "0.",
+    groupSeparator: ",",
+    jitMasking: true
+  });
+
+  testAfterFocus(
+    "type 5.23 with a dot in the prefix and enforceNegative",
+    { alias: "numeric", prefix: "Rs. ", enforceNegative: true },
+    function (input, assert) {
+      $(input).Type("5.23");
+      assert.equal(input.value, "-Rs. 5.23");
     }
   );
 
-  // how an empty field gets the focus must not matter for what is typed next
+  testAfterFocus(
+    "type 5. with a dot in the prefix and blur",
+    { alias: "numeric", prefix: "Rs. " },
+    function (input, assert) {
+      $(input).Type("5.");
+      input.blur();
+      assert.equal(input.value, "Rs. 5");
+    }
+  );
+
   [
     { name: "tab" },
-    {
-      name: "tab, no caret positioning",
-      options: { positionCaretOnTab: false }
-    },
+    { name: "tab without positioning", options: { positionCaretOnTab: false } },
     { name: "tab, pointer over the field", pointerOver: true },
     { name: "masked while it has the focus", maskLast: true }
-  ].forEach(function ({ name, options, pointerOver, maskLast }) {
+  ].forEach(function ({ name, options, ...focus }) {
     [
       { mask: { alias: "integer", suffix: " m2" }, result: "25 m2" },
       { mask: { alias: "currency", suffix: " USD" }, result: "25.00 USD" },
       { mask: { alias: "numeric", prefix: "Rs. " }, result: "Rs. 25" }
     ].forEach(function ({ mask, result }) {
-      qunit.test(
+      testAfterFocus(
         `type 25 in an empty field - ${name} - ${result}`,
-        function (assert) {
-          const done = assert.async(),
-            im = Inputmask({ ...mask, ...options });
-          $("#qunit-fixture").append('<input type="text" id="testmask" />');
-          const testmask = document.getElementById("testmask");
-
-          if (!maskLast) im.mask(testmask);
-          if (pointerOver) $(testmask).trigger("mouseenter");
-          testmask.focus();
-          if (maskLast) im.mask(testmask);
-          setTimeout(function () {
-            $("#testmask").Type("25");
-            assert.equal(testmask.value, result);
-            done();
-          }, 0);
-        }
+        { ...mask, ...options },
+        function (input, assert) {
+          $(input).Type("25");
+          assert.equal(input.value, result);
+        },
+        focus
       );
     });
   });
 
-  qunit.test(
+  testAfterFocus(
     'type -.25 in an empty currency with placeholder: ""',
-    function (assert) {
-      const done = assert.async();
-      $("#qunit-fixture").append('<input type="text" id="testmask" />');
-      const testmask = document.getElementById("testmask");
-      Inputmask("currency", {
-        prefix: "$",
-        suffix: " USD",
-        placeholder: "",
-        positionCaretOnTab: false
-      }).mask(testmask);
-
-      testmask.focus();
-      setTimeout(function () {
-        $("#testmask").Type("-.25");
-        assert.equal(testmask.value, "-$.25 USD");
-        done();
-      }, 0);
+    {
+      alias: "currency",
+      prefix: "$",
+      suffix: " USD",
+      placeholder: "",
+      positionCaretOnTab: false
+    },
+    function (input, assert) {
+      $(input).Type("-.25");
+      assert.equal(input.value, "-$.25 USD");
     }
   );
 
@@ -127,56 +163,14 @@ export default function (qunit, Inputmask) {
     assert.equal(testmask.value, "25 m2");
   });
 
-  qunit.test("leaving an untouched currency clears it", function (assert) {
-    const done = assert.async();
-    $("#qunit-fixture").append('<input type="text" id="testmask" />');
-    const testmask = document.getElementById("testmask");
-    Inputmask("currency").mask(testmask);
-
-    testmask.focus();
-    setTimeout(function () {
-      testmask.blur();
-      assert.equal(testmask.inputmask._valueGet(), "");
-      done();
-    }, 0);
-  });
-
-  [
-    { value: "5.23", result: "Rs. 5.23" },
-    { value: "0.25", result: "Rs. 0.25" },
-    { value: "-1234.5", result: "-Rs. 1234.5" },
-    {
-      value: "-5.2",
-      result: "(Rs. 5.2)",
-      groupSeparator: ",",
-      negationSymbol: { front: "(", back: ")" }
-    },
-    { value: "Rs.1234", result: "Rs.1234", prefix: "Rs." },
-    { value: "-Rs. 50.25", result: "-Rs. 50.25", max: 10 },
-    { value: "Rs. 5.00 p.a.", result: "Rs. 5 p.a.", suffix: " p.a." },
-    // jitMasking leaves this prefix out, the "0." belongs to the number
-    {
-      value: 0.25,
-      result: "0.25",
-      prefix: "0.",
-      groupSeparator: ",",
-      jitMasking: true
+  testAfterFocus(
+    "leaving an untouched currency clears it",
+    "currency",
+    function (input, assert) {
+      input.blur();
+      assert.equal(input.inputmask._valueGet(), "");
     }
-  ].forEach(function ({ value, result, ...options }) {
-    qunit.test(
-      `a dot in the prefix is not the radix point - ${value}`,
-      function (assert) {
-        assert.equal(
-          Inputmask.format(value, {
-            alias: "numeric",
-            prefix: "Rs. ",
-            ...options
-          }),
-          result
-        );
-      }
-    );
-  });
+  );
 
   [
     { typed: "-05", result: "-$5", prefix: "$", groupSeparator: "," },
@@ -184,59 +178,36 @@ export default function (qunit, Inputmask) {
     { typed: "-05", result: "-A10 5", prefix: "A10 " },
     { typed: "-05", result: "-AB15", prefix: "AB1", shiftPositions: false }
   ].forEach(function ({ typed, result, ...options }) {
-    qunit.test(
+    testAfterFocus(
       `leading zero in front of the number - type ${typed} + blur gives ${result}`,
-      function (assert) {
+      { alias: "numeric", ...options },
+      function (input, assert) {
         const done = assert.async();
-        $("#qunit-fixture").append('<input type="text" id="testmask" />');
-        const testmask = document.getElementById("testmask");
-        Inputmask("numeric", options).mask(testmask);
-
-        testmask.focus();
+        $(input).Type(typed);
+        input.blur();
         setTimeout(function () {
-          $("#testmask").Type(typed);
-          testmask.blur();
-          setTimeout(function () {
-            assert.equal(testmask.value, result);
-            done();
-          }, 5);
-        }, 0);
+          assert.equal(input.value, result);
+          done();
+        }, 5);
       }
     );
   });
 
-  qunit.test(
-    "leading zero in front of the number - jitMasking does not show it again",
-    function (assert) {
-      assert.equal(
-        Inputmask.format("-05", {
-          alias: "integer",
-          groupSeparator: ",",
-          jitMasking: 3
-        }),
-        "-5"
-      );
-    }
-  );
+  testFormat("-05", "-5", {
+    alias: "integer",
+    prefix: "",
+    groupSeparator: ",",
+    jitMasking: 3
+  });
 
-  qunit.test(
+  testAfterFocus(
     "leading zero in front of the number - the - in the prefix is not the sign",
-    function (assert) {
-      const done = assert.async();
-      $("#qunit-fixture").append('<input type="text" id="testmask" />');
-      const testmask = document.getElementById("testmask");
-      Inputmask("integer", { prefix: "A-1 ", groupSeparator: "," }).mask(
-        testmask
-      );
-
-      testmask.focus();
-      setTimeout(function () {
-        $("#testmask").Type("5-");
-        $.caret(testmask, testmask.value.indexOf("5"));
-        $("#testmask").Type("0");
-        assert.equal(testmask.inputmask.unmaskedvalue(), "-5");
-        done();
-      }, 0);
+    { alias: "integer", prefix: "A-1 ", groupSeparator: "," },
+    function (input, assert) {
+      $(input).Type("5-");
+      $.caret(input, input.value.indexOf("5"));
+      $(input).Type("0");
+      assert.equal(input.inputmask.unmaskedvalue(), "-5");
     }
   );
 
@@ -258,213 +229,119 @@ export default function (qunit, Inputmask) {
     }
   );
 
-  qunit.test(
-    "a dot in the prefix is not the radix point - enforceNegative + type 5.23",
-    function (assert) {
-      const done = assert.async();
-      $("#qunit-fixture").append('<input type="text" id="testmask" />');
-      const testmask = document.getElementById("testmask");
-      Inputmask("numeric", { prefix: "Rs. ", enforceNegative: true }).mask(
-        testmask
-      );
-
-      testmask.focus();
-      setTimeout(function () {
-        $("#testmask").Type("5.23");
-        assert.equal(testmask.value, "-Rs. 5.23");
-        done();
-      }, 0);
-    }
-  );
-
-  qunit.test(
-    "a dot in the prefix is not the radix point - type 5. + blur",
-    function (assert) {
-      const done = assert.async();
-      $("#qunit-fixture").append('<input type="text" id="testmask" />');
-      const testmask = document.getElementById("testmask");
-      Inputmask("numeric", { prefix: "Rs. " }).mask(testmask);
-
-      testmask.focus();
-      setTimeout(function () {
-        $("#testmask").Type("5.");
-        testmask.blur();
-        assert.equal(testmask.value, "Rs. 5");
-        done();
-      }, 0);
-    }
-  );
-
-  [
-    { typed: "6", result: "6,000%", suffix: "%", radixPoint: "," }, // #2725
-    { typed: "6", result: "Rs. 6.000", prefix: "Rs. " },
-    { typed: "5.23", result: "Rs.5.230", prefix: "Rs." },
-    { typed: "-5.2", result: "-5.200 USD", suffix: " USD" },
-    { typed: "6", result: "A-1 6.000", prefix: "A-1 " },
-    {
-      typed: "6",
-      result: "(net) 6.000",
-      prefix: "(net) ",
-      negationSymbol: { front: "(", back: ")" }
-    },
-    {
-      typed: "-6",
-      result: "--6.000",
-      negationSymbol: { front: "--", back: "" }
-    },
-    {
-      typed: "5.2-",
-      result: "5.200 USD−",
-      suffix: " USD",
-      negationSymbol: { front: "", back: "−" }
-    },
-    { typed: ".", result: "0.000%", suffix: "%" },
-    { typed: "5", result: ".5 p.a. 2", suffix: " p.a. 2", placeholder: "" },
-    { typed: "5.२", result: "Rs. 5.२00", prefix: "Rs. " },
-    {
-      typed: "-7",
-      result: "-7%",
-      suffix: "%",
-      digits: 0,
-      groupSeparator: " ",
-      jitMasking: 3
-    },
-    {
-      typed: "5.2-",
-      result: "(Rs. 5.200)",
-      prefix: "Rs. ",
-      groupSeparator: ",",
-      negationSymbol: { front: "(", back: ")" }
-    },
-    {
-      typed: "5.2-",
-      result: "5.200~",
-      negationSymbol: { front: "", back: "~" },
-      jitMasking: true
-    },
-    // digits are entered from right to left, the decimals stay as they are
-    {
-      typed: "5",
-      result: "$.5",
-      prefix: "$",
-      numericInput: true,
-      placeholder: ""
-    },
-    {
-      typed: "5",
-      result: "-0.005 m2",
-      suffix: " m2",
-      numericInput: true,
-      enforceNegative: true
-    },
-    // jitMasking leaves the prefix out
-    {
-      typed: "1234",
-      result: "1 234.000",
-      prefix: "1 ",
-      groupSeparator: " ",
-      jitMasking: true
-    },
-    // the mask has to take the dot, or the zeros become a part of the integer
-    { typed: "6", result: "6.000", digitsOptional: false, jitMasking: 1 },
-    {
-      typed: "6",
-      result: "6.000 m",
-      suffix: " m",
-      digitsOptional: false,
-      jitMasking: true,
-      positionCaretOnClick: "none"
-    },
-    {
-      typed: "7",
-      result: "7.",
-      digits: "0,3",
-      enforceDigitsOnBlur: false,
-      jitMasking: 3
-    },
-    // jitMasking shows a zero, but not the prefix
-    {
-      typed: "6",
-      result: "06.000%",
-      prefix: "$",
-      suffix: "%",
-      groupSeparator: ",",
-      digitsOptional: false,
-      jitMasking: 3
-    },
-    // a sign that is only behind the number
-    {
-      typed: "5.2-",
-      result: "$5.200 m~",
-      prefix: "$",
-      suffix: " m",
-      negationSymbol: { front: "", back: "~" },
-      jitMasking: true
-    },
-    // the mask takes no other dot than the one in the suffix
-    { typed: "6", result: "Rs. 6 p.a.", prefix: "Rs. ", suffix: " p.a." }
-  ].forEach(function ({ typed, result, ...options }) {
-    qunit.test(
+  function testDigitsOnBlur(typed, result, options) {
+    testAfterFocus(
       `enforceDigitsOnBlur - type ${typed} + blur gives ${result}`,
-      function (assert) {
-        const done = assert.async();
-        $("#qunit-fixture").append('<input type="text" id="testmask" />');
-        const testmask = document.getElementById("testmask");
-        Inputmask("numeric", {
-          digits: 3,
-          enforceDigitsOnBlur: true,
-          ...options
-        }).mask(testmask);
-
-        testmask.focus();
-        setTimeout(function () {
-          $("#testmask").Type(typed);
-          testmask.blur();
-          assert.equal(testmask.value, result);
-          done();
-        }, 0);
+      { alias: "numeric", digits: 3, enforceDigitsOnBlur: true, ...options },
+      function (input, assert) {
+        $(input).Type(typed);
+        input.blur();
+        assert.equal(input.value, result);
       }
     );
+  }
+
+  testDigitsOnBlur("6", "6,000%", { suffix: "%", radixPoint: "," }); // #2725
+  testDigitsOnBlur("6", "Rs. 6.000", { prefix: "Rs. " });
+  testDigitsOnBlur("5.23", "Rs.5.230", { prefix: "Rs." });
+  testDigitsOnBlur("-5.2", "-5.200 USD", { suffix: " USD" });
+  testDigitsOnBlur("6", "A-1 6.000", { prefix: "A-1 " });
+  testDigitsOnBlur("6", "(net) 6.000", {
+    prefix: "(net) ",
+    negationSymbol: { front: "(", back: ")" }
   });
+  testDigitsOnBlur("-6", "--6.000", {
+    negationSymbol: { front: "--", back: "" }
+  });
+  testDigitsOnBlur("5.2-", "5.200 USD−", {
+    suffix: " USD",
+    negationSymbol: { front: "", back: "−" }
+  });
+  testDigitsOnBlur(".", "0.000%", { suffix: "%" });
+  testDigitsOnBlur("5", ".5 p.a. 2", { suffix: " p.a. 2", placeholder: "" });
+  testDigitsOnBlur("5.२", "Rs. 5.२00", { prefix: "Rs. " });
+  testDigitsOnBlur("-7", "-7%", {
+    suffix: "%",
+    digits: 0,
+    groupSeparator: " ",
+    jitMasking: 3
+  });
+  testDigitsOnBlur("5.2-", "(Rs. 5.200)", {
+    prefix: "Rs. ",
+    groupSeparator: ",",
+    negationSymbol: { front: "(", back: ")" }
+  });
+  testDigitsOnBlur("5.2-", "5.200~", {
+    negationSymbol: { front: "", back: "~" },
+    jitMasking: true
+  });
+  // digits are entered from right to left, the decimals stay as they are
+  testDigitsOnBlur("5", "$.5", {
+    prefix: "$",
+    numericInput: true,
+    placeholder: ""
+  });
+  testDigitsOnBlur("5", "-0.005 m2", {
+    suffix: " m2",
+    numericInput: true,
+    enforceNegative: true
+  });
+  // jitMasking leaves the prefix out
+  testDigitsOnBlur("1234", "1 234.000", {
+    prefix: "1 ",
+    groupSeparator: " ",
+    jitMasking: true
+  });
+  // the mask has to take the dot, or the zeros become a part of the integer
+  testDigitsOnBlur("6", "6.000", { digitsOptional: false, jitMasking: 1 });
+  testDigitsOnBlur("6", "6.000 m", {
+    suffix: " m",
+    digitsOptional: false,
+    jitMasking: true,
+    positionCaretOnClick: "none"
+  });
+  testDigitsOnBlur("7", "7.", {
+    digits: "0,3",
+    enforceDigitsOnBlur: false,
+    jitMasking: 3
+  });
+  // jitMasking shows a zero, but not the prefix
+  testDigitsOnBlur("6", "06.000%", {
+    prefix: "$",
+    suffix: "%",
+    groupSeparator: ",",
+    digitsOptional: false,
+    jitMasking: 3
+  });
+  // a sign that is only behind the number
+  testDigitsOnBlur("5.2-", "$5.200 m~", {
+    prefix: "$",
+    suffix: " m",
+    negationSymbol: { front: "", back: "~" },
+    jitMasking: true
+  });
+  // the mask takes no other dot than the one in the suffix
+  testDigitsOnBlur("6", "Rs. 6 p.a.", { prefix: "Rs. ", suffix: " p.a." });
 
-  qunit.test(
+  testAfterFocus(
     "numericInput - a minus in the suffix is not a sign",
-    function (assert) {
-      const done = assert.async();
-      $("#qunit-fixture").append('<input type="text" id="testmask" />');
-      const testmask = document.getElementById("testmask");
-      Inputmask("currency", { numericInput: true, suffix: "-" }).mask(testmask);
-
-      testmask.focus();
-      setTimeout(function () {
-        $("#testmask").Type("-52");
-        $("#testmask").SendKey(keys.Backspace);
-        assert.equal(testmask.value, "-0.50-");
-        done();
-      }, 0);
+    { alias: "currency", numericInput: true, suffix: "-" },
+    function (input, assert) {
+      $(input).Type("-52");
+      $(input).SendKey(keys.Backspace);
+      assert.equal(input.value, "-0.50-");
     }
   );
 
   ["", "5"].forEach(function (typed) {
-    qunit.test(
+    testAfterFocus(
       `currency with placeholder "" - type "${typed}" + clear + blur stays empty`,
-      function (assert) {
-        const done = assert.async();
-        $("#qunit-fixture").append('<input type="text" id="testmask" />');
-        const testmask = document.getElementById("testmask");
-        Inputmask("currency", {
-          placeholder: "",
-          clearMaskOnLostFocus: false
-        }).mask(testmask);
-
-        testmask.focus();
-        setTimeout(function () {
-          $("#testmask").Type(typed);
-          if (typed) $("#testmask").SendKey(keys.Backspace);
-          testmask.blur();
-          assert.equal(testmask.inputmask.unmaskedvalue(), "");
-          done();
-        }, 0);
+      { alias: "currency", placeholder: "", clearMaskOnLostFocus: false },
+      function (input, assert) {
+        $(input).Type(typed);
+        if (typed) $(input).SendKey(keys.Backspace);
+        input.blur();
+        assert.equal(input.inputmask.unmaskedvalue(), "");
       }
     );
   });
@@ -2290,21 +2167,18 @@ export default function (qunit, Inputmask) {
       }, 0);
     }
   );
-  qunit.test("currency - goto last decimal place type 2", function (assert) {
-    const done = assert.async(),
-      $fixture = $("#qunit-fixture");
+  qunit.test("currency - goto last decimal place type 2", async (assert) => {
+    const $fixture = $("#qunit-fixture");
     $fixture.append('<input type="text" id="testmask" />');
     const testmask = document.getElementById("testmask");
     Inputmask("currency", {
       prefix: "$ "
     }).mask(testmask);
     testmask.focus();
-    setTimeout(function () {
-      $.caret(testmask, 5);
-      $("#testmask").Type("2");
-      assert.equal($(testmask).val(), "$ 0.02", "Result " + $(testmask).val());
-      done();
-    }, 0);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    $.caret(testmask, 5);
+    $("#testmask").Type("2");
+    assert.equal($(testmask).val(), "$ 0.02", "Result " + $(testmask).val());
   });
 
   qunit.test("decimal minvalue 0,3 - enter 0,2 - Aifz", function (assert) {

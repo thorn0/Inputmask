@@ -62,19 +62,18 @@
 - the `<input-mask>` custom element was missing from the published bundles: the module that registers it is imported for its side effects only and the bundle build dropped it, so `customElements.define("input-mask", ...)` never ran
 - a date/datetime value given as an epoch timestamp (milliseconds) was fitted into the mask as digits and rendered an unrelated date, and `Inputmask.format()`, `isValid()` and `unmaskedvalue()` threw a TypeError on it; numbers below 1e11 keep the digit handling because they cannot be told apart from an yyyymmdd value #1186
 - cutting a selection was handled twice, once by the mask and once by the native cut, which could leave the field in an inconsistent state; the native cut is now cancelled and the selected value is written to the clipboard from the cut handler, also on a non-secure page where the Clipboard API is unavailable #1314
-- a field that lost the focus right after getting it could keep showing the empty mask #2552
-- keys typed right after a focus or a click could get lost or end up in the wrong place
-- with `positionCaretOnTab: false` the value that tab selects lost its selection when focus rewrites it, e.g. from the `displayFormat` to the `inputFormat` of a date
-- escape did not revert to the value before focus and could change a numeric value: `25 USD` became `0.25 USD`
 - typing `32` behind `5.` in a numeric field with `digits: "0,3"` and a `groupSeparator` gave `0.532`
 - a dot in the prefix of a numeric field, e.g. `Rs. `, was taken for the radix point: `5.23` gave `Rs. 0.23`
 - typing in an empty numeric field could start in the decimals or in the suffix, depending on how it got the focus: `25` gave `0.25` or `5 m2`. Setting the value `25` could also give `5 m2`
 - an untouched numeric field with fixed decimals kept `0.00` after blur
-- filling up the decimals of a numeric field with a prefix or suffix could change the value: with `enforceDigitsOnBlur`, `6%` became `0.00%` on blur, and deleting the `3` of `5.23 USD` gave `5.02 USD` #2725
-- a leading zero could remove a part of the prefix: `-05` lost the `$` on blur when a `groupSeparator` was set, and `05` lost the `0` of the prefix `A10 `
+- padding decimals could change a value with a prefix or suffix. With `enforceDigitsOnBlur`, `6%` became `0.00%`. Deleting the `3` in `5.23 USD` gave `5.02 USD` #2725
+- removing a leading zero on blur could strip part of the prefix, e.g. the `$` in `-$05` with a `groupSeparator` or the `0` in the prefix `A10 `
 - after Backspace or Delete the caret could end up in front of the fixed characters of the mask: with `+380(99)999-99-99`, selecting all, deleting and typing `391234567` gave `+380(91)234-56-7_`
-- typing over a selection that starts in the fixed characters of the mask could lose the first key: with `+380(99)999-99-99`, typing `391234567` over the selected value gave `+380(91)234-56-7_`
+- typing over a selection could lose the first key if it matched a fixed character before the first editable position in the selection
 - a validator that only returns a command like `{ caret: pos }` could throw when the key was typed in front of its position
+- escape did not revert to the value before focus and could change a numeric value: `25 USD` became `0.25 USD`
+- with `positionCaretOnTab: false`, Tab keeps the value selected when focus rewrites it, e.g. when a date switches from `displayFormat` to `inputFormat`
+- blurring a field immediately after focus could leave the empty mask visible (#2552), and typing right after focus or a click could drop or misplace characters
 
 ### Tests
 

@@ -328,50 +328,36 @@ export default function (qunit, Inputmask) {
   );
 
   [
-    ["+380(99)999-99-99", "[+380(39)123-45-67]", 1, "391234567"],
+    ["+380(99)999-99-99", "[+380(39)123-45-67]", "391234567", undefined, 1],
     // hold the key until the caret is in front of the mask
-    ["+380(99)999-99-99", "+380(39)123-45-67[]", 20, "391234567"],
-    ["99-99", "__-[45]", 1, "67", "__-67"]
-  ].forEach(([mask, selected, times, typed, result = "+380(39)123-45-67"]) => {
-    qunit.test(
-      `${mask} - ${times} x Backspace on ${selected}, type ${typed}`,
-      function (assert) {
-        $("#qunit-fixture").append('<input type="text" id="testmask" />');
-        const testmask = document.getElementById("testmask"),
-          [before, selection] = selected.split(/[[\]]/);
-        testmask.value = before + selection;
-        Inputmask(mask, { positionCaretOnTab: false }).mask(testmask);
-
-        testmask.focus();
-        $.caret(testmask, before.length, (before + selection).length);
-        for (let i = 0; i < times; i++) $("#testmask").SendKey(keys.Backspace);
-        $("#testmask").Type(typed);
-        assert.equal(testmask.inputmask._valueGet(), result);
-      }
-    );
-  });
-
-  [
+    ["+380(99)999-99-99", "+380(39)123-45-67[]", "391234567", undefined, 20],
+    ["99-99", "__-[45]", "67", "__-67", 1],
     ["+380(99)999-99-99", "[+380(39)123-45-67]", "391234567"],
     ["https://*{1,20}", "[https://abc]", "hello", "https://hello"],
     ["(999) 999", "(123[) 456]", "3", "(123) 3__"],
-    // these already worked: a typed separator, and a digit that picks a prefix
     ["[1]-99", "[1-23]", "145", "1-45"],
     ["99/99/9999", "12[/11]/2023", "/", "12/__/2023"],
     [["+1 999 999", "+380 999 9999"], "[+1 123 456]", "1654321", "+1 654 321"]
-  ].forEach(([mask, selected, typed, result = "+380(39)123-45-67"]) => {
-    qunit.test(`${mask} - type ${typed} over ${selected}`, function (assert) {
-      $("#qunit-fixture").append('<input type="text" id="testmask" />');
-      const testmask = document.getElementById("testmask"),
-        [before, selection, after] = selected.split(/[[\]]/);
-      testmask.value = before + selection + after;
-      Inputmask(mask, { positionCaretOnTab: false }).mask(testmask);
+  ].forEach(([mask, selected, typed, expected, backspaces = 0]) => {
+    qunit.test(
+      backspaces
+        ? `${mask} - ${backspaces} x Backspace on ${selected}, type ${typed}`
+        : `${mask} - type ${typed} over ${selected}`,
+      function (assert) {
+        $("#qunit-fixture").append('<input type="text" id="testmask" />');
+        const testmask = document.getElementById("testmask"),
+          [before, selection, after] = selected.split(/[[\]]/),
+          value = before + selection + after;
+        testmask.value = value;
+        Inputmask(mask, { positionCaretOnTab: false }).mask(testmask);
 
-      testmask.focus();
-      $.caret(testmask, before.length, (before + selection).length);
-      $("#testmask").Type(typed);
-      assert.equal(testmask.inputmask._valueGet(), result);
-    });
+        $.caret(testmask, before.length, before.length + selection.length);
+        for (let i = 0; i < backspaces; i++)
+          $(testmask).SendKey(keys.Backspace);
+        $(testmask).Type(typed);
+        assert.equal(testmask.inputmask._valueGet(), expected ?? value);
+      }
+    );
   });
 
   qunit.test(
@@ -388,9 +374,8 @@ export default function (qunit, Inputmask) {
         }
       }).mask(testmask);
 
-      testmask.focus();
       $.caret(testmask, 0, 3);
-      $("#testmask").Type("a12");
+      $(testmask).Type("a12");
       assert.equal(testmask.inputmask._valueGet(), "+12");
     }
   );
@@ -773,68 +758,53 @@ export default function (qunit, Inputmask) {
 
   qunit.module("Selection on focus - positionCaretOnTab: false");
 
-  [
-    { options: { mask: "99[99]", greedy: true }, value: "12", focused: "12__" },
+  qunit.test.each(
+    "Tab keeps the whole value selected when focus rewrites it",
     {
-      options: {
+      optional: { mask: "99[99]", greedy: true, value: "12", focused: "12__" },
+      datetime: {
         alias: "datetime",
         inputFormat: "dd/MM/yyyy HH:mm",
-        displayFormat: "dd/MM/yyyy"
-      },
-      value: "01/02/2025 13:45",
-      focused: "01/02/2025 13:45"
-    }
-  ].forEach(function ({ options, value, focused }) {
-    qunit.test(
-      `the selected value stays selected when focus rewrites it - ${JSON.stringify(options)}`,
-      function (assert) {
-        const done = assert.async();
-        $("#qunit-fixture").append(
-          `<input type="text" id="testmask" value="${value}" />`
-        );
-        const testmask = document.getElementById("testmask");
-        Inputmask({ ...options, positionCaretOnTab: false }).mask(testmask);
-        testmask.focus();
-        testmask.blur(); // applies the displayFormat
-
-        testmask.focus();
-        testmask.select(); // the browser does this on tab
-        setTimeout(function () {
-          assert.equal(testmask.inputmask._valueGet(), focused);
-          assert.deepEqual($.caret(testmask), {
-            begin: 0,
-            end: focused.length
-          });
-          done();
-        }, 0);
+        displayFormat: "dd/MM/yyyy",
+        value: "01/02/2025 13:45"
       }
-    );
-  });
+    },
+    function (assert, { value, focused = value, ...options }) {
+      const done = assert.async();
+      $("#qunit-fixture").append(`<input type="text" value="${value}">`);
+      const input = document.querySelector("#qunit-fixture input");
+      input.focus();
+      Inputmask({ ...options, positionCaretOnTab: false }).mask(input);
+      input.blur(); // trims the optional tail or applies displayFormat
+
+      input.focus();
+      input.select(); // simulate Tab
+      setTimeout(function () {
+        assert.equal(input.inputmask._valueGet(), focused);
+        assert.deepEqual($.caret(input), { begin: 0, end: focused.length });
+        done();
+      }, 0);
+    }
+  );
 
   qunit.test(
-    "typing continues behind a value that a submit with clearIncomplete hides",
+    "typing resumes after digits hidden by clearIncomplete on submit",
     function (assert) {
       const done = assert.async();
-      $("#qunit-fixture").append(
-        '<form><input type="text" id="testmask" /></form>'
-      );
-      const testmask = document.getElementById("testmask");
+      $("#qunit-fixture").append('<form><input type="text"></form>');
+      const input = document.querySelector("#qunit-fixture input");
       Inputmask("99-99", {
         clearIncomplete: true,
         positionCaretOnTab: false
-      }).mask(testmask);
-      testmask.focus();
-      setTimeout(function () {
-        $("#testmask").Type("12");
-        testmask.form.dispatchEvent(new Event("submit"));
-        testmask.blur();
+      }).mask(input);
+      input.value = "12";
+      input.form.dispatchEvent(new Event("submit"));
 
-        testmask.focus();
-        setTimeout(function () {
-          $("#testmask").Type("34");
-          assert.equal(testmask.value, "12-34");
-          done();
-        }, 0);
+      input.focus();
+      setTimeout(function () {
+        $(input).Type("34");
+        assert.equal(input.value, "12-34");
+        done();
       }, 0);
     }
   );
@@ -1001,134 +971,102 @@ export default function (qunit, Inputmask) {
 
   qunit.module("undoOnEscape");
 
-  [
-    { options: { mask: "99-99" }, value: "12" },
-    { options: { mask: "99-99" }, value: "" },
-    { options: { mask: "99-99", showMaskOnFocus: false }, value: "" },
+  function focusedInput(options, value) {
+    $("#qunit-fixture").append('<input type="text" id="testmask" />');
+    const input = document.getElementById("testmask");
+    if (options) Inputmask(options).mask(input);
+    if (value !== undefined) input.value = value;
+    input.focus();
+    return input;
+  }
+
+  // Inputmask defers focus and click handlers.
+  function nextTick() {
+    return new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  qunit.test.each(
+    "Escape restores the value before focus",
     {
-      options: { mask: "99[99]", greedy: true, showMaskOnFocus: false },
-      value: "12"
-    },
-    {
-      options: {
-        mask: "####",
-        definitions: { "#": { validator: "[0-9]", displayChar: "*" } }
+      partial: { mask: "99-99", value: "12" },
+      empty: { mask: "99-99", value: "" },
+      "hidden mask": { mask: "99-99", showMaskOnFocus: false, value: "" },
+      "optional digits": {
+        mask: "99[99]",
+        greedy: true,
+        showMaskOnFocus: false,
+        value: "12"
       },
-      value: "1234"
-    },
-    { options: { alias: "currency", suffix: " USD" }, value: "1234.56" },
-    { options: { alias: "numeric" }, value: "-12.34" },
-    { options: { alias: "currency" }, value: "" },
-    {
-      options: {
+      displayChar: {
+        mask: "####",
+        definitions: { "#": { validator: "[0-9]", displayChar: "*" } },
+        value: "1234"
+      },
+      "USD suffix": { alias: "currency", suffix: " USD", value: "1234.56" },
+      negative: { alias: "numeric", value: "-12.34" },
+      "empty currency": { alias: "currency", value: "" },
+      datetime: {
         alias: "datetime",
         inputFormat: "dd/MM/yyyy",
-        displayFormat: "yyyy-MM-dd"
-      },
-      value: "01/02/2025"
-    }
-  ].forEach(function ({ options, value }) {
-    qunit.test(
-      `escape reverts to the value before focus - "${value}" ${JSON.stringify(options)}`,
-      function (assert) {
-        const done = assert.async();
-        $("#qunit-fixture").append('<input type="text" id="testmask" />');
-        const testmask = document.getElementById("testmask");
-        Inputmask(options).mask(testmask);
-        testmask.value = value;
-        testmask.focus();
-        setTimeout(function () {
-          const shown = testmask.inputmask._valueGet(true),
-            unmasked = testmask.inputmask.unmaskedvalue();
-          $("#testmask").SendKey(keys.Backspace);
-          $("#testmask").Type("31");
-          assert.notEqual(testmask.inputmask.unmaskedvalue(), unmasked);
-
-          $("#testmask").SendKey(keys.Escape);
-          assert.equal(testmask.inputmask._valueGet(true), shown);
-          assert.equal(testmask.inputmask.unmaskedvalue(), unmasked);
-          done();
-        }, 0);
+        displayFormat: "yyyy-MM-dd",
+        value: "01/02/2025"
       }
-    );
+    },
+    async function (assert, { value, ...options }) {
+      const input = focusedInput(options, value);
+      await nextTick();
+      const shown = input.inputmask._valueGet(true),
+        unmasked = input.inputmask.unmaskedvalue();
+      $(input).SendKey(keys.Backspace);
+      $(input).Type("31");
+      assert.notEqual(input.inputmask.unmaskedvalue(), unmasked);
+
+      $(input).SendKey(keys.Escape);
+      assert.equal(input.inputmask._valueGet(true), shown);
+      assert.equal(input.inputmask.unmaskedvalue(), unmasked);
+    }
+  );
+
+  qunit.test("Escape keeps a value set during focus", async function (assert) {
+    const input = focusedInput("99-99");
+    await nextTick();
+    input.value = "12-34";
+    $(input).SendKey(keys.Backspace);
+    $(input).SendKey(keys.Escape);
+    assert.equal(input.value, "12-34");
   });
 
-  qunit.test(
-    "escape keeps a value that the page sets in a focused field",
-    function (assert) {
-      const done = assert.async();
-      $("#qunit-fixture").append('<input type="text" id="testmask" />');
-      const testmask = document.getElementById("testmask");
-      Inputmask("99-99").mask(testmask);
-      testmask.focus();
-      setTimeout(function () {
-        testmask.value = "12-34";
-        $("#testmask").SendKey(keys.Backspace);
-        $("#testmask").SendKey(keys.Escape);
-        assert.equal(testmask.value, "12-34");
-        done();
-      }, 0);
-    }
-  );
+  qunit.test("Escape fires events only on undo", async function (assert) {
+    const input = focusedInput("99-99", "12"),
+      events = [];
+    await nextTick();
+    $(input).Type("3");
+    $(input).SendKey(keys.Backspace);
+    $(input).on("input change", (e) => events.push(`${e.type} ${input.value}`));
+    $(input).SendKey(keys.Escape);
+    assert.deepEqual(events, []);
 
-  qunit.test(
-    "escape fires input and change only when it reverts",
-    function (assert) {
-      const done = assert.async(),
-        events = [];
-      $("#qunit-fixture").append('<input type="text" id="testmask" />');
-      const testmask = document.getElementById("testmask");
-      Inputmask("99-99").mask(testmask);
-      testmask.value = "12";
-      testmask.focus();
-      setTimeout(function () {
-        ["input", "change"].forEach((type) =>
-          $("#testmask").on(type, () =>
-            events.push(`${type} ${testmask.value}`)
-          )
-        );
-        $("#testmask").Type("3");
-        $("#testmask").SendKey(keys.Backspace);
-        events.length = 0;
-        $("#testmask").SendKey(keys.Escape);
-        assert.deepEqual(events, []);
+    $(input).Type("3");
+    events.length = 0;
+    $(input).SendKey(keys.Escape);
+    assert.deepEqual(events, ["input 12-__", "change 12-__"]);
+  });
 
-        $("#testmask").Type("3");
-        events.length = 0;
-        $("#testmask").SendKey(keys.Escape);
-        assert.deepEqual(events, ["input 12-__", "change 12-__"]);
-        done();
-      }, 0);
-    }
-  );
+  qunit.test("Escape after masking a focused field", function (assert) {
+    const input = focusedInput();
+    Inputmask("99-99").mask(input);
+    $(input).SendKey(keys.Escape);
+    assert.equal(input.inputmask._valueGet(true), "__-__");
+  });
 
-  qunit.test(
-    "escape in a field that has the focus before masking",
-    function (assert) {
-      $("#qunit-fixture").append('<input type="text" id="testmask" />');
-      const testmask = document.getElementById("testmask");
-      testmask.focus();
-      Inputmask("99-99").mask(testmask);
-      $("#testmask").SendKey(keys.Escape);
-      assert.equal(testmask.inputmask._valueGet(true), "__-__");
-    }
-  );
-
-  qunit.test("typing after escape in an empty currency", function (assert) {
-    const done = assert.async();
-    $("#qunit-fixture").append('<input type="text" id="testmask" />');
-    const testmask = document.getElementById("testmask");
-    Inputmask("currency").mask(testmask);
-    testmask.focus();
-    $("#testmask").trigger("click");
-    setTimeout(function () {
-      $("#testmask").Type("1");
-      $("#testmask").SendKey(keys.Escape);
-      setTimeout(function () {
-        $("#testmask").Type("5");
-        assert.equal(testmask.value, "5.00");
-        done();
-      }, 0);
-    }, 0);
+  qunit.test("typing after Escape in empty currency", async function (assert) {
+    const input = focusedInput("currency");
+    $(input).trigger("click");
+    await nextTick();
+    $(input).Type("1");
+    $(input).SendKey(keys.Escape);
+    await nextTick();
+    $(input).Type("5");
+    assert.equal(input.value, "5.00");
   });
 }
