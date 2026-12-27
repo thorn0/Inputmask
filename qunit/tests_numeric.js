@@ -153,8 +153,15 @@ export default function (qunit, Inputmask) {
     },
     { value: "Rs.1234", result: "Rs.1234", prefix: "Rs." },
     { value: "-Rs. 50.25", result: "-Rs. 50.25", max: 10 },
-    { value: "0.25", result: "0.0.25", prefix: "0." },
-    { value: "Rs. 5.00 p.a.", result: "Rs. 5 p.a.", suffix: " p.a." }
+    { value: "Rs. 5.00 p.a.", result: "Rs. 5 p.a.", suffix: " p.a." },
+    // jitMasking leaves this prefix out, the "0." belongs to the number
+    {
+      value: 0.25,
+      result: "0.25",
+      prefix: "0.",
+      groupSeparator: ",",
+      jitMasking: true
+    }
   ].forEach(function ({ value, result, ...options }) {
     qunit.test(
       `a dot in the prefix is not the radix point - ${value}`,
