@@ -7234,6 +7234,69 @@ export default function (qunit, Inputmask) {
         "B12",
         true
       );
+
+      // 5. Explicit masks whose suffix contains a digit do not absorb the suffix digit
+      for (const [opts, raw, formatted, unmasked] of [
+        [{ alias: "numeric", mask: "9,999 m2" }, "10", "1,0 m2", "10"],
+        [{ alias: "numeric", mask: "9,999 m2" }, "1234", "1,234 m2", "1234"],
+        [{ alias: "numeric", mask: "99,999 m2" }, "5", "5, m2", "5"],
+        [
+          { alias: "numeric", mask: "$ 9.999 m2", radixPoint: "," },
+          "10",
+          "$ 1.0 m2",
+          "10"
+        ],
+        [{ alias: "numeric", mask: "9[99] m2" }, "12", "12 m2", "12"]
+      ]) {
+        const fmt = Inputmask.format(raw, opts);
+        assert.strictEqual(fmt, formatted, `${opts.mask} format(${raw})`);
+        assert.strictEqual(
+          Inputmask.unmask(fmt, opts),
+          unmasked,
+          `${opts.mask} unmask(format(${raw}))`
+        );
+        assert.strictEqual(
+          Inputmask.isValid(fmt, opts),
+          true,
+          `${opts.mask} isValid(${fmt})`
+        );
+
+        for (const source of ["stored", "assigned"]) {
+          const el = document.createElement("input");
+          el.type = "text";
+          el.id = "exp-sfx-" + ++seq;
+          if (source === "stored") el.value = formatted;
+          fixture.appendChild(el);
+          Inputmask(opts).mask(el);
+          if (source === "assigned") el.value = formatted;
+          el.focus();
+          el.blur();
+          assert.strictEqual(
+            el.value,
+            formatted,
+            `${opts.mask} (${source} ${formatted}) display`
+          );
+          assert.strictEqual(
+            el.inputmask.unmaskedvalue(),
+            unmasked,
+            `${opts.mask} (${source} ${formatted}) unmasked`
+          );
+        }
+      }
+      runCase(
+        { alias: "numeric", mask: "9,999 m2" },
+        "1234",
+        "1,234 m2",
+        undefined,
+        "1234"
+      );
+      runCase(
+        { alias: "numeric", mask: "9[99] m2" },
+        "12",
+        "12 m2",
+        undefined,
+        "12"
+      );
     }
   );
 }
