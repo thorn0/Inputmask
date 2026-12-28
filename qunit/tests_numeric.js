@@ -6937,6 +6937,71 @@ export default function (qunit, Inputmask) {
         }).unmaskedvalue(),
         "0.00"
       );
+
+      // 10. Fixed-length own masks on numeric aliases don't pad trailing zeros or drop decimals
+      const mask5 = { alias: "numeric", mask: "99999" };
+      $fixture.append('<input type="text" id="testmask5" />');
+      const el5 = document.getElementById("testmask5");
+      Inputmask(mask5).mask(el5);
+      el5.focus();
+      $(el5).Type("12");
+      el5.blur();
+      assert.strictEqual(el5.value, "12");
+      assert.strictEqual(el5.inputmask.unmaskedvalue(), "12");
+
+      $fixture.append('<input type="text" id="testmask5b" value="12" />');
+      const el5b = document.getElementById("testmask5b");
+      Inputmask(mask5).mask(el5b);
+      el5b.focus();
+      el5b.blur();
+      assert.strictEqual(el5b.value, "12");
+      assert.strictEqual(el5b.inputmask.unmaskedvalue(), "12");
+
+      const mask32 = { alias: "decimal", mask: "999.99" };
+      $fixture.append('<input type="text" id="testmask32" value="12.34" />');
+      const el32 = document.getElementById("testmask32");
+      Inputmask(mask32).mask(el32);
+      el32.focus();
+      el32.blur();
+      assert.strictEqual(el32.value, "12.34");
+      assert.strictEqual(el32.inputmask.unmaskedvalue(), "12.34");
+      assert.strictEqual(Inputmask(mask32).input("12.34").value, "12.34");
+      assert.strictEqual(Inputmask(mask32).input("123.45").value, "123.45");
+      assert.strictEqual(Inputmask(mask32).input("1234").value, "123");
+      assert.false(Inputmask.isValid("1234.56", mask32));
+      assert.true(Inputmask.isValid("12.34", mask32));
+
+      // Non-numeric structural custom mask falls back cleanly without "0" placeholders
+      assert.strictEqual(
+        Inputmask({ alias: "numeric", mask: "999-99" }).input("12").value,
+        "12"
+      );
+
+      // 11. Numpad keys (location === 3) are not mistaken for shortcuts
+      $fixture.append('<input type="text" id="testpad" />');
+      const elPad = document.getElementById("testpad");
+      Inputmask("currency", { prefix: "$" }).mask(elPad);
+      elPad.focus();
+      for (const ch of ["-", "1", "2", ".", "5"]) {
+        const kd = new KeyboardEvent("keydown", {
+          bubbles: true,
+          cancelable: true,
+          key: ch,
+          location: 3
+        });
+        elPad.dispatchEvent(kd);
+        if (!kd.defaultPrevented) {
+          elPad.dispatchEvent(
+            new KeyboardEvent("keypress", {
+              bubbles: true,
+              cancelable: true,
+              key: ch,
+              location: 3
+            })
+          );
+        }
+      }
+      assert.strictEqual(elPad.value, "-$12.50");
     }
   );
 }

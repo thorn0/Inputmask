@@ -266,6 +266,18 @@ QUnit.test(
       0,
       "empty nullable:false unmaskAsNumber returns 0"
     );
+    assert.equal(
+      new Inputmask({ alias: "numeric", mask: "99999" }).input("12").getValue(),
+      "12",
+      "fixed own mask 99999 does not pad trailing zeros"
+    );
+    assert.equal(
+      new Inputmask({ alias: "decimal", mask: "999.99" })
+        .input("12.34")
+        .getValue(),
+      "12.34",
+      "fixed own mask 999.99 preserves decimal point"
+    );
 
     // Headless setValue() invokes onBeforeMask for non-numeric text masks too.
     let beforeMaskCalled = false;
