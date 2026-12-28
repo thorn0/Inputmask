@@ -1,4 +1,5 @@
 import { keys } from "../lib/core/keycode";
+import { mobile } from "../lib/dom/environment";
 
 export default function (qunit, Inputmask) {
   const $ = Inputmask.dependencyLib;
@@ -7297,6 +7298,71 @@ export default function (qunit, Inputmask) {
         undefined,
         "12"
       );
+
+      // 6. Explicit masks preserve leading zeros unless stripLeadingZeroes: true
+      //    (explicit masks with numericInput: true and fields without an explicit mask keep stripping)
+      runCase({ alias: "numeric", mask: "99999" }, "00123", "00123");
+      runCase({ alias: "numeric", mask: "99999" }, "00000", "00000");
+      runCase({ alias: "numeric", mask: "9{1,5}" }, "00123", "00123");
+      runCase({ alias: "numeric", mask: "999.99" }, "001.23", "001.23");
+      runCase(
+        { alias: "numeric", mask: "9[99] m2" },
+        "012",
+        "012 m2",
+        undefined,
+        "012"
+      );
+      assert.strictEqual(
+        Inputmask.format("00123", { alias: "numeric", mask: "99999" }),
+        "00123",
+        "99999 format('00123') keeps leading zeros"
+      );
+      assert.strictEqual(
+        Inputmask.unmask("00123", { alias: "numeric", mask: "99999" }),
+        "00123",
+        "99999 unmask('00123') keeps leading zeros"
+      );
+      assert.strictEqual(
+        Inputmask.isValid("00123", { alias: "numeric", mask: "99999" }),
+        true,
+        "99999 isValid('00123')"
+      );
+      runCase(
+        { alias: "numeric", mask: "99999", stripLeadingZeroes: true },
+        "00123",
+        "123"
+      );
+      runCase(
+        { alias: "numeric", mask: "999.99", stripLeadingZeroes: true },
+        "001.23",
+        "1.23"
+      );
+      runCase(
+        { alias: "numeric", mask: "99999", numericInput: true },
+        "00123",
+        "123"
+      );
+      {
+        const el = document.createElement("input");
+        el.type = "text";
+        el.id = "exp-ni-zeros-" + ++seq;
+        fixture.appendChild(el);
+        Inputmask({
+          alias: "numeric",
+          mask: "999.99",
+          numericInput: true
+        }).mask(el);
+        el.focus();
+        $(el).Type("00123");
+        el.blur();
+        assert.strictEqual(
+          el.value,
+          "1.23",
+          "999.99 numericInput: true still strips leading zeros"
+        );
+      }
+      runCase({ alias: "numeric" }, "00123", "123");
+      runCase({ alias: "integer" }, "00123", "123");
     }
   );
 
@@ -7390,41 +7456,49 @@ export default function (qunit, Inputmask) {
       }
 
       // 1. Desktop Japanese IME: keydown Unidentified/Process + insertCompositionText + duplicate insertText
-      for (const keyName of ["Unidentified", "Process"]) {
-        for (const [opts, chars, expectedVal, expectedUnmasked] of [
-          [{ alias: "currency" }, "1234", "1,234.00", "1234.00"],
-          [{ alias: "currency", prefix: "$ " }, "-12.5", "-$ 12.50", "-12.50"],
-          [{ alias: "currency", numericInput: true }, "1234", "12.34", "12.34"],
-          [
-            {
-              alias: "numeric",
-              digits: 2,
-              groupSeparator: ".",
-              radixPoint: ","
-            },
-            "0.05",
-            "0,05",
-            "0,05"
-          ],
-          [
-            { alias: "numeric", groupSeparator: ",", suffix: " kg" },
-            "1234<",
-            "123 kg",
-            "123"
-          ]
-        ]) {
-          const el = mountFocused(opts, true);
-          typeDesktopIme(el, chars, keyName, true);
-          assert.strictEqual(
-            el.inputmask._valueGet(true),
-            expectedVal,
-            `${keyName} committed ${JSON.stringify(opts)} "${chars}" display`
-          );
-          assert.strictEqual(
-            el.inputmask.unmaskedvalue(),
-            expectedUnmasked,
-            `${keyName} committed ${JSON.stringify(opts)} "${chars}" unmasked`
-          );
+      //    (the #2662 workaround is desktop-only by design; skip on mobile devices)
+      if (!mobile) {
+        for (const keyName of ["Unidentified", "Process"]) {
+          for (const [opts, chars, expectedVal, expectedUnmasked] of [
+            [{ alias: "currency" }, "1234", "1,234.00", "1234.00"],
+            [
+              { alias: "currency", prefix: "$ " },
+              "-12.5",
+              "-$ 12.50",
+              "-12.50"
+            ],
+            [{ alias: "currency", numericInput: true }, "1234", "12.34", "12.34"],
+            [
+              {
+                alias: "numeric",
+                digits: 2,
+                groupSeparator: ".",
+                radixPoint: ","
+              },
+              "0.05",
+              "0,05",
+              "0,05"
+            ],
+            [
+              { alias: "numeric", groupSeparator: ",", suffix: " kg" },
+              "1234<",
+              "123 kg",
+              "123"
+            ]
+          ]) {
+            const el = mountFocused(opts, true);
+            typeDesktopIme(el, chars, keyName, true);
+            assert.strictEqual(
+              el.inputmask._valueGet(true),
+              expectedVal,
+              `${keyName} committed ${JSON.stringify(opts)} "${chars}" display`
+            );
+            assert.strictEqual(
+              el.inputmask.unmaskedvalue(),
+              expectedUnmasked,
+              `${keyName} committed ${JSON.stringify(opts)} "${chars}" unmasked`
+            );
+          }
         }
       }
 
