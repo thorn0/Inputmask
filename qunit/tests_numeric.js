@@ -6838,4 +6838,82 @@ export default function (qunit, Inputmask) {
       assert.strictEqual(elJit.inputmask.unmaskedvalue(), "5.2");
     }
   );
+
+  qunit.test(
+    "own mask 99.99, escaped affixes, unmask clamping, empty format, maskset facade, digits:1 trailing zero, and negative min typing",
+    function (assert) {
+      // 1. Own mask "99.99" preserves full value instead of dancing to "00.12"
+      const own = { alias: "decimal", mask: "99.99" };
+      assert.strictEqual(Inputmask(own).setValue("12.34").value, "12.34");
+      assert.strictEqual(
+        Inputmask(own).setValue("12.34").unmaskedValue,
+        "12.34"
+      );
+      assert.strictEqual(Inputmask.format("12.34", own), "12.34");
+      assert.strictEqual(Inputmask.unmask("12.34", own), "12.34");
+
+      // 2. Escaped characters in prefix / suffix are unescaped via opts.escapeChar
+      assert.strictEqual(
+        Inputmask.format("12.5", { alias: "decimal", prefix: "\\$" }),
+        "$12.5"
+      );
+      assert.strictEqual(
+        Inputmask({ alias: "decimal", prefix: "\\$" }).setValue("12.5").value,
+        "$12.5"
+      );
+      assert.strictEqual(
+        Inputmask.format("12.5", { alias: "decimal", suffix: " \\%" }),
+        "12.5 %"
+      );
+
+      // 3. unmask() clamps to configured bounds (matching upstream / comind.7)
+      assert.strictEqual(
+        Inputmask.unmask("150 %", { alias: "percentage" }),
+        "100"
+      );
+      assert.strictEqual(
+        Inputmask.unmask("-5 %", { alias: "percentage" }),
+        "0"
+      );
+
+      // 4. format("") renders empty mask template (e.g. "$0.00" for currency with prefix "$")
+      assert.strictEqual(
+        Inputmask.format("", { alias: "currency", prefix: "$" }),
+        "$0.00"
+      );
+      assert.strictEqual(
+        Inputmask.format("", {
+          alias: "currency",
+          prefix: "$",
+          jitMasking: true
+        }),
+        ""
+      );
+
+      // 5. inputmask.maskset compat facade exposes validPositions/maskLength without throwing
+      const $fixture = $("#qunit-fixture");
+      $fixture.append('<input type="text" id="testmask" />');
+      const el = document.getElementById("testmask");
+      Inputmask("currency", { prefix: "$" }).mask(el);
+      el.inputmask.setValue("12.34");
+      assert.ok(el.inputmask.maskset, "maskset exists on engine-backed input");
+      assert.strictEqual(el.inputmask.maskset.maskLength, 6);
+      assert.ok(Array.isArray(el.inputmask.maskset.validPositions));
+      assert.strictEqual(el.inputmask.maskset.p, 0);
+
+      // 6. Trailing zeroes beyond maxDigits are trimmed so formatted output passes isValid
+      const d1 = { alias: "numeric", digits: 1, digitsOptional: true };
+      const formattedD1 = Inputmask.format("5.50", d1);
+      assert.strictEqual(formattedD1, "5.5");
+      assert.true(Inputmask.isValid(formattedD1, d1));
+
+      // 7. Negative min allows typing "-" even when allowMinus defaults to false (e.g. percentage)
+      const pctNeg = { alias: "percentage", min: -50 };
+      const imPctSet = Inputmask(pctNeg).setValue("-5");
+      assert.strictEqual(imPctSet.value, "-5 %");
+      const imPctType = Inputmask(pctNeg).input("-5");
+      assert.strictEqual(imPctType.value, "-5 %");
+      assert.strictEqual(imPctType.unmaskedValue, "-5");
+    }
+  );
 }

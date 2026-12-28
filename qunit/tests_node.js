@@ -231,6 +231,24 @@ QUnit.test(
     dashIm.setValue(Inputmask.unmask("-5,2", dashBase));
     assert.equal(dashIm.getValue(), "-5,2", "setValue(unmask(display))");
 
+    // Escaped prefix, own mask 99.99, maskset facade, and negative-min typing.
+    assert.equal(
+      Inputmask.format("12.5", { alias: "decimal", prefix: "\\$" }),
+      "$12.5",
+      "escaped prefix"
+    );
+    assert.equal(
+      new Inputmask({ alias: "decimal", mask: "99.99" }).setValue("12.34").getValue(),
+      "12.34",
+      "own mask 99.99"
+    );
+    assert.equal(dashIm.maskset.maskLength, 4, "maskset facade length");
+    assert.equal(
+      new Inputmask("percentage", { min: -50 }).input("-5").getValue(),
+      "-5 %",
+      "negative min allows typing minus"
+    );
+
     // Headless setValue() invokes onBeforeMask for non-numeric text masks too.
     let beforeMaskCalled = false;
     const textIm = new Inputmask({
