@@ -81,6 +81,7 @@
 - blurring a field immediately after focus could leave the empty mask visible (#2552), and typing right after focus or a click could drop or misplace characters
 - explicit masks on numeric aliases keep the decimal point when whole digits are grouped or optional (`9,999.99`, `9[99].99`), ignore dots in literal prefixes (`Rs. 9,999`), preserve suffixes on standard-engine fallbacks (`9,999 kg`) without absorbing digits from the suffix (`9,999 m2`, `99,999 m2`, `$ 9.999 m2`, `9[99] m2`), require explicit `allowMinus: true` for negative values, fall back to the standard mask engine for `repeat` or non-`9` definitions (`#`, `&`, `A`, custom definitions), recognize brace quantifiers (`9{n}`, `9{m,n}`), and treat numeric unmasked values as complete under `clearIncomplete` (#447)
 - assigning `input.value` or calling `setValue()` on an unfocused field no longer measures or scrolls the field to position the caret; the start of a long value stays visible (#2653)
+- numeric fields keep the desktop Japanese IME composition workaround (#2662) so committed digits are not duplicated and open compositions are terminated before applying edits, including input arriving before deferred focus settles
 
 ### Tests
 

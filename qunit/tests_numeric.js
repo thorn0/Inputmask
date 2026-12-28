@@ -7299,4 +7299,205 @@ export default function (qunit, Inputmask) {
       );
     }
   );
+
+  qunit.test(
+    "Japanese desktop IME composition and pre-focus fallback input (#2662)",
+    function (assert) {
+      const fixture = document.getElementById("qunit-fixture"),
+        nativeValueDesc = Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value"
+        );
+      let seq = 0;
+
+      function dispatchInput(el, inputType, data) {
+        const evt = new InputEvent("input", {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          inputType,
+          data
+        });
+        if (evt.inputType !== inputType) {
+          Object.defineProperty(evt, "inputType", { value: inputType });
+        }
+        if (data !== undefined && evt.data !== data) {
+          Object.defineProperty(evt, "data", { value: data });
+        }
+        el.dispatchEvent(evt);
+      }
+
+      function dispatchKey(el, type, key) {
+        el.dispatchEvent(
+          new KeyboardEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            key
+          })
+        );
+      }
+
+      function nativeInsert(el, text) {
+        const cur = nativeValueDesc.get.call(el),
+          start = el.selectionStart ?? cur.length,
+          end = el.selectionEnd ?? start;
+        nativeValueDesc.set.call(el, cur.slice(0, start) + text + cur.slice(end));
+        el.setSelectionRange(start + text.length, start + text.length);
+      }
+
+      function nativeDeleteBackward(el) {
+        const cur = nativeValueDesc.get.call(el),
+          start = el.selectionStart ?? cur.length,
+          end = el.selectionEnd ?? start,
+          delStart = start === end ? Math.max(0, start - 1) : start;
+        nativeValueDesc.set.call(el, cur.slice(0, delStart) + cur.slice(end));
+        el.setSelectionRange(delStart, delStart);
+      }
+
+      function mountFocused(opts, runFocusNow = true) {
+        const el = document.createElement("input");
+        el.type = "text";
+        el.id = "ime-num-" + ++seq;
+        fixture.appendChild(el);
+        Inputmask(opts).mask(el);
+        el.focus();
+        if (runFocusNow) {
+          // Trigger focus initialization immediately as when focus has settled
+          el.inputmask.engine.onFocus();
+          el.inputmask._valueSet(el.inputmask.engine.getDisplayValue(), true);
+          const pos = el.inputmask.engine.getInitialCaret();
+          el.setSelectionRange(pos, pos);
+        }
+        return el;
+      }
+
+      function typeDesktopIme(el, chars, keyName, commitPerChar) {
+        for (const ch of chars) {
+          dispatchKey(el, "keydown", keyName);
+          if (ch === "<") {
+            nativeDeleteBackward(el);
+            dispatchInput(el, "deleteContentBackward", null);
+          } else {
+            nativeInsert(el, ch);
+            dispatchInput(el, "insertCompositionText", ch);
+            if (commitPerChar) {
+              nativeInsert(el, ch);
+              dispatchInput(el, "insertText", ch);
+            }
+          }
+          dispatchKey(el, "keyup", keyName);
+        }
+      }
+
+      // 1. Desktop Japanese IME: keydown Unidentified/Process + insertCompositionText + duplicate insertText
+      for (const keyName of ["Unidentified", "Process"]) {
+        for (const [opts, chars, expectedVal, expectedUnmasked] of [
+          [{ alias: "currency" }, "1234", "1,234.00", "1234.00"],
+          [{ alias: "currency", prefix: "$ " }, "-12.5", "-$ 12.50", "-12.50"],
+          [{ alias: "currency", numericInput: true }, "1234", "12.34", "12.34"],
+          [
+            {
+              alias: "numeric",
+              digits: 2,
+              groupSeparator: ".",
+              radixPoint: ","
+            },
+            "0.05",
+            "0,05",
+            "0,05"
+          ],
+          [
+            { alias: "numeric", groupSeparator: ",", suffix: " kg" },
+            "1234<",
+            "123 kg",
+            "123"
+          ]
+        ]) {
+          const el = mountFocused(opts, true);
+          typeDesktopIme(el, chars, keyName, true);
+          assert.strictEqual(
+            el.inputmask._valueGet(true),
+            expectedVal,
+            `${keyName} committed ${JSON.stringify(opts)} "${chars}" display`
+          );
+          assert.strictEqual(
+            el.inputmask.unmaskedvalue(),
+            expectedUnmasked,
+            `${keyName} committed ${JSON.stringify(opts)} "${chars}" unmasked`
+          );
+        }
+      }
+
+      // 2. Open composition: inputFallBackEvent rewrites oldVal first even when
+      //    the masked output equals nativeVal, ending Chrome's open composition
+      {
+        const el = mountFocused({ alias: "currency" }, true);
+        const writes = [];
+        const origValueSet = el.inputmask._valueSet;
+        el.inputmask._valueSet = function (v, overrule) {
+          writes.push(v);
+          return origValueSet.call(this, v, overrule);
+        };
+        typeDesktopIme(el, "1234", "Unidentified", false);
+        assert.strictEqual(
+          el.inputmask._valueGet(true),
+          "1,234.00",
+          "open composition currency 1234 display"
+        );
+        // On digit "2", nativeVal is already "12.00" (matching final display);
+        // writing oldVal "1.00" first is what forces Chrome to close the open composition.
+        assert.ok(
+          writes.includes("1.00") && writes.includes("12.00"),
+          "open composition rewrites previous display value before final value"
+        );
+        const idxRestore = writes.indexOf("1.00", 1);
+        const idxFinal = writes.indexOf("12.00");
+        assert.ok(
+          idxRestore !== -1 && idxRestore < idxFinal,
+          "restores '1.00' before committing '12.00'"
+        );
+      }
+
+      // 3. Fallback input arriving before deferred focusEvent settles
+      {
+        const el1 = mountFocused({ alias: "numeric", mask: "99999" }, false);
+        typeDesktopIme(el1, "-12", "Unidentified", false);
+        assert.strictEqual(
+          el1.inputmask._valueGet(true),
+          "12",
+          "pre-focus composition on 99999 '-12' does not absorb placeholder 0"
+        );
+
+        const el2 = mountFocused(
+          {
+            alias: "numeric",
+            digits: 2,
+            groupSeparator: ".",
+            radixPoint: ","
+          },
+          false
+        );
+        for (const ch of "0.05") {
+          nativeInsert(el2, ch);
+          dispatchInput(el2, "insertText", ch);
+        }
+        assert.strictEqual(
+          el2.inputmask._valueGet(true),
+          "0,05",
+          "pre-focus insertText '0.05' preserves radix substitute"
+        );
+
+        const el3 = mountFocused({ alias: "percentage" }, false);
+        for (const ch of "-12") {
+          nativeInsert(el3, ch);
+          dispatchInput(el3, "insertText", ch);
+        }
+        assert.strictEqual(
+          el3.inputmask._valueGet(true),
+          "12 %",
+          "pre-focus insertText on percentage '-12' keeps 12 %"
+        );
+      }
+    }
+  );
 }
