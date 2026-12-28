@@ -7004,4 +7004,156 @@ export default function (qunit, Inputmask) {
       assert.strictEqual(elPad.value, "-$12.50");
     }
   );
+
+  qunit.test(
+    "explicit masks in numeric aliases: repeat, definitions, braces, and #447 completeness",
+    function (assert) {
+      const $fixture = $("#qunit-fixture");
+      const firstDigit = { x: { validator: "[1-3]" } };
+      let seq = 0;
+
+      function runCase(opts, input, expectedBySource, expectedComplete) {
+        for (const source of ["typed", "stored", "assigned"]) {
+          const el = document.createElement("input");
+          el.id = "exp-mask-" + ++seq;
+          if (source === "stored") el.value = input;
+          $fixture.append(el);
+          Inputmask(opts).mask(el);
+          if (source === "typed") {
+            el.focus();
+            $(el).Type(input);
+            if (expectedComplete !== undefined) {
+              assert.strictEqual(
+                el.inputmask.isComplete(),
+                expectedComplete,
+                `${opts.mask} (${source} ${input}) isComplete before blur`
+              );
+            }
+            el.blur();
+          } else if (source === "assigned") {
+            el.value = input;
+            if (expectedComplete !== undefined) {
+              assert.strictEqual(
+                el.inputmask.isComplete(),
+                expectedComplete,
+                `${opts.mask} (${source} ${input}) isComplete before blur`
+              );
+            }
+            el.focus();
+            el.blur();
+          } else {
+            if (expectedComplete !== undefined && !opts.clearIncomplete) {
+              assert.strictEqual(
+                el.inputmask.isComplete(),
+                expectedComplete,
+                `${opts.mask} (${source} ${input}) isComplete`
+              );
+            }
+            el.focus();
+            el.blur();
+          }
+          const expected =
+            typeof expectedBySource === "string"
+              ? expectedBySource
+              : expectedBySource[source];
+          assert.strictEqual(
+            el.value,
+            expected,
+            `${opts.mask} (${source} ${input}) display`
+          );
+          assert.strictEqual(
+            el.inputmask.unmaskedvalue(),
+            expected,
+            `${opts.mask} (${source} ${input}) unmasked`
+          );
+          if (expectedComplete !== undefined && expected !== "") {
+            assert.strictEqual(
+              el.inputmask.isComplete(),
+              expectedComplete,
+              `${opts.mask} (${source} ${input}) isComplete after blur`
+            );
+          }
+        }
+      }
+
+      // 1. Standard mask fallback when repeat is set or non-9 definitions are present
+      runCase({ alias: "numeric", mask: "9", repeat: 5 }, "12345", "12345");
+      runCase({ alias: "numeric", mask: "#99" }, "F12", "F12");
+      runCase({ alias: "numeric", mask: "&99" }, "C12", "C12");
+      runCase({ alias: "numeric", mask: "A999" }, "B12", "B12");
+      runCase(
+        { alias: "numeric", mask: "x99", definitions: firstDigit },
+        "312",
+        "312"
+      );
+
+      // 2. Brace quantifiers 9{n} and 9{m,n} handled by semantic numeric engine
+      runCase({ alias: "numeric", mask: "9{3}[.99]" }, "12.3", "12.3");
+      runCase(
+        { alias: "numeric", mask: "9{1,5}", max: 500 },
+        "700",
+        { stored: "500", assigned: "500", typed: "70" }
+      );
+      runCase(
+        {
+          alias: "numeric",
+          mask: "9{1,5}",
+          max: 500,
+          setMinMaxOnOverflow: true
+        },
+        "700",
+        "500"
+      );
+      runCase({ alias: "numeric", mask: "9{1,5}" }, "-5", "-5");
+
+      // 3. Standard-engine fallback completeness (#447) with clearIncomplete
+      runCase(
+        { alias: "numeric", mask: "9", repeat: 10, clearIncomplete: true },
+        "123",
+        "123",
+        true
+      );
+      runCase(
+        { alias: "numeric", mask: "[999]", clearIncomplete: true },
+        "12",
+        "12",
+        true
+      );
+      runCase(
+        { alias: "numeric", mask: "9[99]", clearIncomplete: true },
+        "12",
+        "12",
+        true
+      );
+      runCase(
+        { alias: "numeric", mask: "99|999", clearIncomplete: true },
+        "123",
+        "123",
+        true
+      );
+      runCase(
+        {
+          alias: "numeric",
+          mask: "x99",
+          definitions: firstDigit,
+          clearIncomplete: true
+        },
+        "31",
+        "31",
+        true
+      );
+      runCase(
+        { alias: "numeric", mask: "A99", clearIncomplete: true },
+        "B1",
+        "",
+        false
+      );
+      runCase(
+        { alias: "numeric", mask: "A99", clearIncomplete: true },
+        "B12",
+        "B12",
+        true
+      );
+    }
+  );
 }

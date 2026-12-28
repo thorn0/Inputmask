@@ -79,6 +79,8 @@
 - escape did not revert to the value before focus and could change a numeric value: `25 USD` became `0.25 USD`
 - with `positionCaretOnTab: false`, Tab keeps the value selected when focus rewrites it, e.g. when a date switches from `displayFormat` to `inputFormat`
 - blurring a field immediately after focus could leave the empty mask visible (#2552), and typing right after focus or a click could drop or misplace characters
+- explicit masks on numeric aliases with `repeat` or non-`9` definitions (`#`, `&`, `A`, custom definitions) fall back to the standard mask engine without losing characters, brace quantifiers (`9{n}`, `9{m,n}`) are recognized by the numeric engine, and standard-engine fallback masks treat numeric unmasked values as complete under `clearIncomplete` (#447)
+- assigning `input.value` or calling `setValue()` on an unfocused field no longer measures or scrolls the field to position the caret; the start of a long value stays visible (#2653)
 
 ### Tests
 

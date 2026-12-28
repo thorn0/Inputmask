@@ -60,6 +60,8 @@
 - the `<input-mask>` custom element was missing from the published bundles: the module that registers it is imported for its side effects only and the bundle build dropped it, so `customElements.define("input-mask", ...)` never ran
 - a date/datetime value given as an epoch timestamp (milliseconds) was fitted into the mask as digits and rendered an unrelated date, and `Inputmask.format()`, `isValid()` and `unmaskedvalue()` threw a TypeError on it; numbers below 1e11 keep the digit handling because they cannot be told apart from an yyyymmdd value #1186
 - cutting a selection was handled twice, once by the mask and once by the native cut, which could leave the field in an inconsistent state; the native cut is now cancelled and the selected value is written to the clipboard from the cut handler, also on a non-secure page where the Clipboard API is unavailable #1314
+- explicit masks on numeric aliases with `repeat` or non-`9` definitions (`#`, `&`, `A`, custom definitions) fall back to the standard mask engine without losing characters, brace quantifiers (`9{n}`, `9{m,n}`) are recognized by the numeric engine, and standard-engine fallback masks treat numeric unmasked values as complete under `clearIncomplete` (#447)
+- assigning `input.value` or calling `setValue()` on an unfocused field no longer measures or scrolls the field to position the caret; the start of a long value stays visible (#2653)
 
 ### Tests
 
