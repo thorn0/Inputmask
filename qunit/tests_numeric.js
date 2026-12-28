@@ -6972,10 +6972,11 @@ export default function (qunit, Inputmask) {
       assert.true(Inputmask.isValid("12.34", mask32));
 
       // Non-numeric structural custom mask falls back cleanly without "0" placeholders
-      assert.strictEqual(
-        Inputmask({ alias: "numeric", mask: "999-99" }).input("12").value,
+      const hyphenMask = Inputmask({ alias: "numeric", mask: "999-99" }).input(
         "12"
       );
+      assert.strictEqual(hyphenMask.value, "12-");
+      assert.strictEqual(hyphenMask.unmaskedValue, "12");
 
       // 11. Numpad keys (location === 3) are not mistaken for shortcuts
       $fixture.append('<input type="text" id="testpad" />');
@@ -7008,16 +7009,23 @@ export default function (qunit, Inputmask) {
   qunit.test(
     "explicit masks in numeric aliases: repeat, definitions, braces, and #447 completeness",
     function (assert) {
-      const $fixture = $("#qunit-fixture");
+      const fixture = document.getElementById("qunit-fixture");
       const firstDigit = { x: { validator: "[1-3]" } };
       let seq = 0;
 
-      function runCase(opts, input, expectedBySource, expectedComplete) {
+      function runCase(
+        opts,
+        input,
+        expectedBySource,
+        expectedComplete,
+        expectedUnmaskedBySource
+      ) {
         for (const source of ["typed", "stored", "assigned"]) {
           const el = document.createElement("input");
+          el.type = "text";
           el.id = "exp-mask-" + ++seq;
           if (source === "stored") el.value = input;
-          $fixture.append(el);
+          fixture.appendChild(el);
           Inputmask(opts).mask(el);
           if (source === "typed") {
             el.focus();
@@ -7056,6 +7064,12 @@ export default function (qunit, Inputmask) {
             typeof expectedBySource === "string"
               ? expectedBySource
               : expectedBySource[source];
+          const expectedUnmasked =
+            expectedUnmaskedBySource === undefined
+              ? expected
+              : typeof expectedUnmaskedBySource === "string"
+                ? expectedUnmaskedBySource
+                : expectedUnmaskedBySource[source];
           assert.strictEqual(
             el.value,
             expected,
@@ -7063,7 +7077,7 @@ export default function (qunit, Inputmask) {
           );
           assert.strictEqual(
             el.inputmask.unmaskedvalue(),
-            expected,
+            expectedUnmasked,
             `${opts.mask} (${source} ${input}) unmasked`
           );
           if (expectedComplete !== undefined && expected !== "") {
@@ -7089,11 +7103,11 @@ export default function (qunit, Inputmask) {
 
       // 2. Brace quantifiers 9{n} and 9{m,n} handled by semantic numeric engine
       runCase({ alias: "numeric", mask: "9{3}[.99]" }, "12.3", "12.3");
-      runCase(
-        { alias: "numeric", mask: "9{1,5}", max: 500 },
-        "700",
-        { stored: "500", assigned: "500", typed: "70" }
-      );
+      runCase({ alias: "numeric", mask: "9{1,5}", max: 500 }, "700", {
+        stored: "500",
+        assigned: "500",
+        typed: "70"
+      });
       runCase(
         {
           alias: "numeric",
@@ -7104,9 +7118,75 @@ export default function (qunit, Inputmask) {
         "700",
         "500"
       );
-      runCase({ alias: "numeric", mask: "9{1,5}" }, "-5", "-5");
+      runCase({ alias: "numeric", mask: "9{1,5}" }, "-5", "5");
+      runCase(
+        { alias: "numeric", mask: "9{1,5}", allowMinus: true },
+        "-5",
+        "-5"
+      );
+      runCase({ alias: "numeric", mask: "99999" }, "-5", "5");
+      runCase(
+        { alias: "numeric", mask: "99999", allowMinus: true },
+        "-5",
+        "-5"
+      );
 
-      // 3. Standard-engine fallback completeness (#447) with clearIncomplete
+      // 3. Grouped/optional whole digits with decimals, literal prefix dot, and standard-engine suffix
+      runCase({ alias: "numeric", mask: "9,999.99" }, "12.34", "12.34");
+      runCase({ alias: "numeric", mask: "9[99].99" }, "12.34", "12.34");
+      runCase(
+        { alias: "numeric", mask: "Rs. 9,999" },
+        "1234",
+        "Rs. 1,234",
+        undefined,
+        "1234"
+      );
+      runCase(
+        { alias: "numeric", mask: "9,999 kg" },
+        "12",
+        "1,2 kg",
+        undefined,
+        "12"
+      );
+
+      // Delete before the 1 in 1,234.56 keeps the decimal point (typed, stored, assigned)
+      for (const source of ["typed", "stored", "assigned"]) {
+        const el = document.createElement("input");
+        el.type = "text";
+        el.id = "exp-del-" + ++seq;
+        if (source === "stored") el.value = "1,234.56";
+        fixture.appendChild(el);
+        Inputmask({ alias: "numeric", mask: "9,999.99" }).mask(el);
+        if (source === "typed") {
+          el.focus();
+          $(el).Type("1234.56");
+        } else if (source === "assigned") {
+          el.value = "1,234.56";
+          el.focus();
+        } else {
+          el.focus();
+        }
+        assert.strictEqual(
+          el.value,
+          "1,234.56",
+          `9,999.99 (${source}) initial 1,234.56`
+        );
+        $.caret(el, 0);
+        $(el).SendKey(keys.Delete);
+        el.blur();
+        assert.strictEqual(
+          el.value,
+          "234.56",
+          `9,999.99 (${source}) after Delete before 1`
+        );
+        assert.strictEqual(
+          el.inputmask.unmaskedvalue(),
+          "234.56",
+          `9,999.99 (${source}) unmasked after Delete before 1`
+        );
+      }
+
+      // 4. Standard-engine fallback completeness (#447) with clearIncomplete
       runCase(
         { alias: "numeric", mask: "9", repeat: 10, clearIncomplete: true },
         "123",
