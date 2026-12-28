@@ -31,7 +31,6 @@ const extensionImports = {
     "../dependencyLibs/inputmask.dependencyLib": { default: "dependencyLib" }
   },
   "numeric.js": {
-    "../core/defaults": { default: "defaults" },
     "../core/definitions": { default: "definitions" },
     "../core/inputmask": { named: ["aliases"] },
     "../core/keycode": { named: ["keys"] },
