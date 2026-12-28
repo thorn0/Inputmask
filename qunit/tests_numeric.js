@@ -6553,10 +6553,100 @@ export default function (qunit, Inputmask) {
       const pureDash = { alias: "decimal", digits: 2, prefix: "-" };
       assert.strictEqual(Inputmask.format("5", pureDash), "-5");
       assert.strictEqual(Inputmask.format("-5", pureDash), "--5");
-      assert.strictEqual(Inputmask(pureDash).setValue("-5").value, "-5");
+      assert.strictEqual(Inputmask(pureDash).setValue("-5").value, "--5");
       assert.strictEqual(Inputmask(pureDash).setValue("--5").value, "--5");
+      assert.strictEqual(Inputmask.unmask("-5", pureDash), "5");
       assert.true(Inputmask.isValid("-5", pureDash));
       assert.true(Inputmask.isValid("--5", pureDash));
+
+      // Plain numbers set on numeric-looking prefixes (-, 0., 1) and jitMasking
+      // with suffixes must not strip leading sign/digits as prefix.
+      assert.strictEqual(
+        Inputmask({
+          alias: "decimal",
+          prefix: "-",
+          negationSymbol: { front: "(", back: ")" }
+        }).setValue("-0.25").unmaskedValue,
+        "(0.25)"
+      );
+      assert.strictEqual(
+        Inputmask({ alias: "currency", prefix: "-" }).setValue("-5.2")
+          .unmaskedValue,
+        "-5.20"
+      );
+      assert.strictEqual(
+        Inputmask({
+          alias: "currency",
+          prefix: "-",
+          groupSeparator: "",
+          suffix: ",-",
+          jitMasking: true
+        }).setValue("-0.25").unmaskedValue,
+        "-0.25"
+      );
+      assert.strictEqual(
+        Inputmask({
+          alias: "decimal",
+          prefix: "-",
+          jitMasking: true,
+          min: -5000
+        }).setValue("-5.2").unmaskedValue,
+        "-5.2"
+      );
+      assert.strictEqual(
+        Inputmask({
+          alias: "numeric",
+          prefix: "0.",
+          suffix: " 1/2",
+          jitMasking: true
+        }).setValue("0.5").unmaskedValue,
+        "0.5"
+      );
+      assert.strictEqual(
+        Inputmask({
+          alias: "numeric",
+          prefix: "-",
+          suffix: " p.a.",
+          jitMasking: true,
+          negationSymbol: { front: "(", back: ")" }
+        }).setValue("-5.2").unmaskedValue,
+        "(5.2)"
+      );
+      assert.strictEqual(
+        Inputmask({
+          alias: "currency",
+          prefix: "0.",
+          groupSeparator: "",
+          suffix: " %",
+          jitMasking: true,
+          negationSymbol: { front: "(", back: ")" }
+        }).setValue("0.5").unmaskedValue,
+        "0.50"
+      );
+      assert.strictEqual(
+        Inputmask({
+          alias: "decimal",
+          prefix: "0.",
+          suffix: "%",
+          jitMasking: true
+        }).setValue("-0.25").unmaskedValue,
+        "-0.25"
+      );
+      assert.strictEqual(
+        Inputmask({
+          alias: "decimal",
+          prefix: "-",
+          suffix: " m2",
+          jitMasking: true,
+          negationSymbol: { front: "(", back: ")" }
+        }).setValue("-5.2").unmaskedValue,
+        "(5.2)"
+      );
+      assert.strictEqual(
+        Inputmask({ alias: "decimal", prefix: "1" }).setValue("12")
+          .unmaskedValue,
+        "12"
+      );
     }
   );
 
