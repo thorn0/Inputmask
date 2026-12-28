@@ -65,7 +65,10 @@
 - cutting a selection was handled twice, once by the mask and once by the native cut, which could leave the field in an inconsistent state; the native cut is now cancelled and the selected value is written to the clipboard from the cut handler, also on a non-secure page where the Clipboard API is unavailable #1314
 - typing `32` behind `5.` in a numeric field with `digits: "0,3"` and a `groupSeparator` gave `0.532`
 - a dot in the prefix of a numeric field, e.g. `Rs. `, was taken for the radix point: `5.23` gave `Rs. 0.23`
-- a numeric field with a prefix like `0.` lost digits: `25.12` became `12`. With `jitMasking` this can still happen
+- Numeric fields with a prefix like `0.` keep the digits of `25.12` even when `jitMasking` hides the prefix.
+- Numeric `format()` and `setValue()` read plain numbers as amounts and still accept formatted text such as `"$5.20"`. With prefix `0.`, `setValue("0.25")` now displays `0.0.25` instead of `0.25` as in comind.7. `unmask()` and `isValid()` read display text. To restore a saved display, use `setValue(Inputmask.unmask(text, options))`.
+- Initial text, `input.value` assignments and whole-field pastes read display text unless `autoUnmask` or `inputType: "number"` is enabled. Both affixes must be complete. With prefix `-`, assigning `input.value = "-5.2"` now gives positive 5.2 by default, while `setValue("-5.2")` gives negative 5.2. Writing the current display back preserves an edit in progress unless `autoUnmask` is enabled.
+- Pasting `0.25` into an empty numeric field with prefix `0.`, mandatory decimals and `autoUnmask` keeps the amount at `0.25`. Partial pastes replace only the selected digits.
 - typing in an empty numeric field could start in the decimals or in the suffix, depending on how it got the focus: `25` gave `0.25` or `5 m2`. Setting the value `25` could also give `5 m2`
 - an untouched numeric field with fixed decimals kept `0.00` after blur
 - padding decimals could change a value with a prefix or suffix. With `enforceDigitsOnBlur`, `6%` became `0.00%`. Deleting the `3` in `5.23 USD` gave `5.02 USD` #2725

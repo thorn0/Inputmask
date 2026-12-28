@@ -248,6 +248,24 @@ QUnit.test(
       "-5 %",
       "negative min allows typing minus"
     );
+    assert.equal(
+      new Inputmask("percentage", { max: -5 }).setValue("-10").getValue(),
+      "-10 %",
+      "negative max overrides default zero min on setValue"
+    );
+    assert.equal(
+      new Inputmask("percentage", { max: -5 }).input("-10").getValue(),
+      "-10 %",
+      "negative max overrides default zero min on typing"
+    );
+    assert.strictEqual(
+      new Inputmask("currency", {
+        nullable: false,
+        unmaskAsNumber: true
+      }).unmaskedvalue(),
+      0,
+      "empty nullable:false unmaskAsNumber returns 0"
+    );
 
     // Headless setValue() invokes onBeforeMask for non-numeric text masks too.
     let beforeMaskCalled = false;

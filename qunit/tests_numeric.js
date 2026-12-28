@@ -6914,6 +6914,29 @@ export default function (qunit, Inputmask) {
       const imPctType = Inputmask(pctNeg).input("-5");
       assert.strictEqual(imPctType.value, "-5 %");
       assert.strictEqual(imPctType.unmaskedValue, "-5");
+
+      // 8. Negative max on percentage overrides default min:0 for both setValue and typing
+      const pctMaxNeg = { alias: "percentage", max: -5 };
+      assert.strictEqual(Inputmask(pctMaxNeg).setValue("-10").value, "-10 %");
+      assert.strictEqual(Inputmask(pctMaxNeg).input("-10").value, "-10 %");
+
+      // 9. Empty field with nullable: false returns 0 for unmaskAsNumber and template for string
+      assert.strictEqual(
+        Inputmask({
+          alias: "currency",
+          nullable: false,
+          unmaskAsNumber: true
+        }).unmaskedvalue(),
+        0
+      );
+      assert.strictEqual(
+        Inputmask({
+          alias: "currency",
+          nullable: false,
+          unmaskAsNumber: false
+        }).unmaskedvalue(),
+        "0.00"
+      );
     }
   );
 }
