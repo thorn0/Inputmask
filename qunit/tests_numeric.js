@@ -91,7 +91,7 @@ export default function (qunit, Inputmask) {
   testFormat("-Rs. 50.25", "-Rs. 50.25", { max: 10 });
   testFormat("Rs. 5.00 p.a.", "Rs. 5.00 p.a.", { suffix: " p.a." });
   testFormat("25.12", "0.25.12", { prefix: "0." });
-  testFormat("0.25", "0.25", { prefix: "0." });
+  testFormat("0.25", "0.0.25", { prefix: "0." });
   testFormat("0.25", "0.0.25", { prefix: "0.", autoUnmask: true });
   testFormat("0.25", "0.0.25", {
     prefix: "0.",
@@ -6725,6 +6725,117 @@ export default function (qunit, Inputmask) {
       imSuffix.setSelection(imSuffix.value.length, imSuffix.value.length).input("25");
       assert.strictEqual(imSuffix.value, "25 m2");
       assert.strictEqual(imSuffix.unmaskedValue, "25");
+    }
+  );
+
+  qunit.test(
+    "write contract: format/setValue take a value, unmask/isValid take display text, and input.value matches what you read",
+    function (assert) {
+      const dash = { alias: "decimal", prefix: "-", radixPoint: "," };
+      const dotPrefix = { alias: "decimal", prefix: "0." };
+
+      // format() and setValue() read plain numbers literally, and non-plain text as display
+      assert.strictEqual(Inputmask.format("-5,2", dash), "--5,2");
+      assert.strictEqual(Inputmask(dash).setValue("-5,2").value, "--5,2");
+      assert.strictEqual(Inputmask(dash).setValue("-5,2").unmaskedValue, "-5,2");
+      assert.strictEqual(Inputmask(dotPrefix).setValue("0.25").value, "0.0.25");
+      assert.strictEqual(
+        Inputmask({ alias: "currency", prefix: "$ " }).setValue("$5.20").value,
+        "$ 5.20"
+      );
+      assert.strictEqual(
+        Inputmask({
+          alias: "numeric",
+          prefix: "Rs. ",
+          inputType: "number"
+        }).setValue("Rs. 5.23").value,
+        "Rs. 5.23"
+      );
+
+      // unmask() and isValid() always take display text
+      assert.strictEqual(Inputmask.unmask("-5,2", dash), "5,2");
+      assert.strictEqual(Inputmask.unmask("--5,2", dash), "-5,2");
+      assert.true(Inputmask.isValid("-5,2", dash));
+      assert.strictEqual(
+        Inputmask(dash).setValue(Inputmask.unmask("-5,2", dash)).value,
+        "-5,2"
+      );
+
+      // input.value = ... and initial value match what you read:
+      // display text without autoUnmask/inputType:"number", value with them
+      const $fixture = $("#qunit-fixture");
+      $fixture.append('<input type="text" id="testmask" value="-5,2" />');
+      const el = document.getElementById("testmask");
+      Inputmask(dash).mask(el);
+      assert.strictEqual(el.value, "-5,2");
+      assert.strictEqual(el.inputmask.unmaskedvalue(), "5,2");
+
+      // Assigning the text the field already shows changes nothing
+      el.value = el.value;
+      assert.strictEqual(el.value, "-5,2");
+      assert.strictEqual(el.inputmask.unmaskedvalue(), "5,2");
+
+      // setValue() still reads plain "-5,2" as a negative value
+      el.inputmask.setValue("-5,2");
+      assert.strictEqual(el.value, "--5,2");
+      assert.strictEqual(el.inputmask.unmaskedvalue(), "-5,2");
+
+      // Assigning input.value = "-5,2" reads display text (+5.2) when autoUnmask is off
+      el.value = "-5,2";
+      assert.strictEqual(el.value, "-5,2");
+      assert.strictEqual(el.inputmask.unmaskedvalue(), "5,2");
+
+      // prefix "0.": input.value = "0.25" reads display (25), setValue("0.25") reads value (0.25)
+      $fixture.append('<input type="text" id="testmask2" />');
+      const elDot = document.getElementById("testmask2");
+      Inputmask(dotPrefix).mask(elDot);
+      elDot.value = "0.25";
+      assert.strictEqual(elDot.value, "0.25");
+      assert.strictEqual(elDot.inputmask.unmaskedvalue(), "25");
+      elDot.inputmask.setValue("0.25");
+      assert.strictEqual(elDot.value, "0.0.25");
+      assert.strictEqual(elDot.inputmask.unmaskedvalue(), "0.25");
+
+      // With autoUnmask: true, input.value = "-5,2" reads a negative value, even when display is "-5,2"
+      $fixture.append('<input type="text" id="testmask3" value="-5,2" />');
+      const elAuto = document.getElementById("testmask3");
+      Inputmask({ ...dash, autoUnmask: true }).mask(elAuto);
+      assert.strictEqual(elAuto.value, "-5,2");
+      assert.strictEqual(elAuto.inputmask._valueGet(true), "--5,2");
+      elAuto.inputmask.setValue("5,2");
+      assert.strictEqual(elAuto.inputmask._valueGet(true), "-5,2");
+      elAuto.value = "-5,2";
+      assert.strictEqual(elAuto.value, "-5,2");
+      assert.strictEqual(elAuto.inputmask._valueGet(true), "--5,2");
+
+      // With inputType: "number" and autoUnmask: false, assigning already-shown display is a no-op
+      $fixture.append('<input type="text" id="testmask4" />');
+      const elNum = document.getElementById("testmask4");
+      Inputmask({
+        alias: "decimal",
+        prefix: "-",
+        inputType: "number"
+      }).mask(elNum);
+      elNum.inputmask.setValue("5.2");
+      assert.strictEqual(elNum.value, "-5.2");
+      elNum.value = elNum.value;
+      assert.strictEqual(elNum.value, "-5.2");
+      assert.strictEqual(elNum.inputmask.unmaskedvalue(), "5.2");
+
+      // Incomplete wrapper (prefix without suffix under jitMasking) is not unwrapped
+      $fixture.append('<input type="text" id="testmask5" value="-5.2" />');
+      const elJit = document.getElementById("testmask5");
+      Inputmask({
+        alias: "decimal",
+        prefix: "-",
+        suffix: " m2",
+        jitMasking: true
+      }).mask(elJit);
+      assert.strictEqual(elJit.value, "--5.2 m2");
+      assert.strictEqual(elJit.inputmask.unmaskedvalue(), "-5.2");
+      elJit.value = "-5.2 m2";
+      assert.strictEqual(elJit.value, "-5.2 m2");
+      assert.strictEqual(elJit.inputmask.unmaskedvalue(), "5.2");
     }
   );
 }

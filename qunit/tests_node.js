@@ -217,6 +217,20 @@ QUnit.test(
     assert.equal(prefixed.getValue(), "0.0.25", "display keeps 0. prefix");
     assert.equal(prefixed.unmaskedvalue(), "0.25", "unmasked keeps 0.25");
 
+    // Write contract: format()/setValue() take a value, unmask() takes display text.
+    const dashBase = { alias: "decimal", prefix: "-", radixPoint: "," };
+    const dashIm = new Inputmask(dashBase);
+    dashIm.setValue("-5,2");
+    assert.equal(dashIm.getValue(), "--5,2", "setValue plain negative");
+    assert.equal(dashIm.unmaskedvalue(), "-5,2", "unmasked negative");
+    assert.equal(
+      Inputmask.unmask("-5,2", dashBase),
+      "5,2",
+      "unmask display positive"
+    );
+    dashIm.setValue(Inputmask.unmask("-5,2", dashBase));
+    assert.equal(dashIm.getValue(), "-5,2", "setValue(unmask(display))");
+
     // Headless setValue() invokes onBeforeMask for non-numeric text masks too.
     let beforeMaskCalled = false;
     const textIm = new Inputmask({
