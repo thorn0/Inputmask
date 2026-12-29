@@ -8365,4 +8365,25 @@ export default function (qunit, Inputmask) {
       }
     }
   );
+
+  qunit.test(
+    "numeric aliases with an empty mask stay normal number fields",
+    function (assert) {
+      const fixture = document.getElementById("qunit-fixture");
+      ["", null].forEach(function (mask) {
+        const label = "mask " + JSON.stringify(mask),
+          opts = { alias: "decimal", mask, clearIncomplete: true };
+        fixture.innerHTML = '<input type="text" id="testmask" />';
+        const testmask = document.getElementById("testmask");
+        Inputmask(opts).mask(testmask);
+        testmask.focus();
+        $(testmask).Type("-12.5");
+        assert.equal(testmask.value, "-12.5", label + " typed");
+        assert.ok(testmask.inputmask.isComplete(), label + " complete");
+        testmask.blur();
+        assert.equal(testmask.value, "-12.5", label + " kept on blur");
+        assert.ok(Inputmask.isValid("-12.5", opts), label + " isValid");
+      });
+    }
+  );
 }
