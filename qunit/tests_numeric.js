@@ -7973,4 +7973,91 @@ export default function (qunit, Inputmask) {
       }
     }
   );
+
+  qunit.test(
+    "numericInput: true forward Delete shifts remaining digits when integer part is non-zero",
+    function (assert) {
+      const fixture = document.getElementById("qunit-fixture");
+      let seq = 0;
+
+      function mount(opts, val) {
+        const el = document.createElement("input");
+        el.type = "text";
+        el.id = "fin-del-" + ++seq;
+        fixture.appendChild(el);
+        Inputmask(opts).mask(el);
+        el.focus();
+        if (val !== undefined) el.inputmask.setValue(val);
+        return el;
+      }
+
+      const finOpts = { alias: "currency", numericInput: true };
+      [
+        [finOpts, "1234.56", 5, "123.46", "before radix"],
+        [finOpts, "1234.56", 6, "123.46", "before 5"],
+        [finOpts, "1234.56", 7, "123.45", "before 6"],
+        [finOpts, "1234.56", 8, "1,234.56", "at end is no-op"],
+        [finOpts, "1234.56", 0, "234.56", "before 1"],
+        [finOpts, "0.55", 3, "0.50", "zero integer keeps 0.50"],
+        [finOpts, "-12.34", 0, "12.34", "before minus removes sign"],
+        [finOpts, "-12.34", 4, "-1.24", "negative before 3"],
+        [finOpts, "-12.34", 5, "-1.23", "negative before 4"],
+        [
+          { ...finOpts, prefix: "$ ", suffix: " m2" },
+          "1234.56",
+          8,
+          "$ 123.46 m2",
+          "affixes before 5"
+        ],
+        [
+          { ...finOpts, prefix: "$ ", suffix: " m2" },
+          "1234.56",
+          9,
+          "$ 123.45 m2",
+          "affixes before 6"
+        ],
+        [
+          { ...finOpts, radixPoint: ",", groupSeparator: "." },
+          "1234,56",
+          6,
+          "123,46",
+          "comma radix before 5"
+        ],
+        [
+          { ...finOpts, radixPoint: ",", groupSeparator: "." },
+          "1234,56",
+          7,
+          "123,45",
+          "comma radix before 6"
+        ],
+        [
+          { ...finOpts, placeholder: "" },
+          "1234.56",
+          6,
+          "123.46",
+          "empty placeholder before 5"
+        ]
+      ].forEach(function ([opts, val, pos, expected, label]) {
+        const el = mount(opts, val);
+        $.caret(el, pos, pos);
+        $(el).SendKey(keys.Delete);
+        assert.strictEqual(el.value, expected, "DOM Delete " + label);
+
+        const im = Inputmask(opts).setValue(val);
+        assert.strictEqual(
+          im.setSelection(pos, pos).delete("delete").value,
+          expected,
+          "headless Delete " + label
+        );
+      });
+
+      // Typed 0.55 with caret before the last 5 also stays 0.50 on Delete
+      const elTyped = mount(finOpts);
+      $(elTyped).Type("55");
+      assert.strictEqual(elTyped.value, "0.55");
+      $.caret(elTyped, 3, 3);
+      $(elTyped).SendKey(keys.Delete);
+      assert.strictEqual(elTyped.value, "0.50");
+    }
+  );
 }
