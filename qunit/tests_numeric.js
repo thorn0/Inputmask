@@ -7613,11 +7613,16 @@ export default function (qunit, Inputmask) {
         "two selected digits make room for one pasted digit"
       );
 
-      // Non-numericInput partial paste also rolls back when nothing fits
+      // Partial paste parses the spliced text as one amount (clamping to max);
+      // explicit masks still roll back when no integer digit fits
       const imMax = Inputmask({ alias: "numeric", max: 150 }).setValue("123");
-      assert.strictEqual(imMax.setSelection(1, 2).paste("98").value, "123");
+      assert.strictEqual(imMax.setSelection(1, 2).paste("98").value, "150");
       const imAlpha = Inputmask({ alias: "numeric" }).setValue("123");
-      assert.strictEqual(imAlpha.setSelection(1, 2).paste("ab").value, "123");
+      assert.strictEqual(imAlpha.setSelection(1, 2).paste("ab").value, "13");
+      assert.strictEqual(
+        imAlpha.setValue("123").setSelection(0, 3).paste("ab").value,
+        "123"
+      );
 
       // Non-numericInput explicit mask preserves oversized stored amount and allows Backspace
       const imPlain = Inputmask({ alias: "numeric", mask: "999.99" }).setValue(
@@ -7625,6 +7630,10 @@ export default function (qunit, Inputmask) {
       );
       assert.strictEqual(imPlain.value, "12345.67");
       assert.false(imPlain.isComplete());
+      assert.strictEqual(
+        imPlain.setSelection(1, 2).paste("98").value,
+        "12345.67"
+      );
       assert.strictEqual(imPlain.setSelection(5, 5).backspace().value, "1234.67");
       assert.strictEqual(
         imPlain.setSelection(0, imPlain.value.length).paste("12345.67").value,
@@ -7752,6 +7761,215 @@ export default function (qunit, Inputmask) {
         $(el2).input("$1,56.78", 8, "insertText");
         assert.strictEqual(el2.value, "$157");
         assert.strictEqual(el2.inputmask.unmaskedvalue(), "157");
+      }
+    }
+  );
+
+  qunit.test(
+    "selection edits across decimal point, partial pastes, and non-numeric select-all pastes",
+    function (assert) {
+      const fixture = document.getElementById("qunit-fixture");
+      let seq = 0;
+
+      function mount(opts, val) {
+        const el = document.createElement("input");
+        el.type = "text";
+        el.id = "sel-edit-" + ++seq;
+        fixture.appendChild(el);
+        Inputmask(opts).mask(el);
+        el.focus();
+        if (val !== undefined) el.inputmask.setValue(val);
+        return el;
+      }
+
+      function dispatchCut(el, begin, end) {
+        $.caret(el, begin, end);
+        const ev = new Event("cut", { bubbles: true, cancelable: true });
+        Object.defineProperty(ev, "clipboardData", {
+          value: { setData() {} }
+        });
+        el.dispatchEvent(ev);
+      }
+
+      // 1. Typing over a selection containing the decimal point keeps the point
+      const decOpts = { alias: "decimal", digits: 2, groupSeparator: "," };
+      [
+        ["1234.56", 4, 6, "9", "1,239.56"],
+        ["1234.56", 0, 6, "9", "9.56"],
+        ["1234.56", 5, 6, "9", "12,349.56"],
+        ["1234.56", 4, 7, "9", "1,239.6"],
+        ["1234.56", 5, 7, "9", "1,234.96"],
+        ["1234.56", 0, 8, "9", "9"],
+        ["-1234.56", 5, 7, "9", "-1,239.56"],
+        ["-1234.56", 6, 8, "9", "-1,234.96"]
+      ].forEach(function ([val, a, b, ch, expected]) {
+        const el = mount(decOpts, val);
+        $.caret(el, a, b);
+        $(el).SendKey(ch);
+        assert.strictEqual(
+          el.value,
+          expected,
+          `decimal ${val} [${a},${b}] type ${ch}`
+        );
+      });
+
+      const euOpts = {
+        alias: "decimal",
+        digits: 2,
+        groupSeparator: ".",
+        radixPoint: ","
+      };
+      {
+        const el = mount(euOpts, "1234,56");
+        $.caret(el, 4, 6);
+        $(el).SendKey("9");
+        assert.strictEqual(el.value, "1.239,56");
+
+        el.inputmask.setValue("1234,56");
+        $.caret(el, 5, 7);
+        $(el).SendKey("9");
+        assert.strictEqual(el.value, "1.234,96");
+      }
+
+      // 2. Deleting across decimal point with positive min/max keeps the point when joining would exceed max
+      const boundOpts = { alias: "decimal", digits: 2, min: 10, max: 5000 };
+      [
+        ["Backspace", 3, 5, "123.56", "123.56"],
+        ["Delete", 3, 5, "123.56", "123.56"],
+        ["cut", 3, 5, "123.56", "123.56"],
+        ["Backspace", 4, 5, "1234.56", "1234.56"],
+        ["Delete", 4, 5, "1234.56", "1234.56"],
+        ["Backspace", 4, 6, "1234.6", "1234.6"],
+        ["Delete", 4, 6, "1234.6", "1234.6"],
+        ["Delete", 4, 4, "1234.56", "1234.56"],
+        ["Backspace", 5, 5, "1234.56", "1234.56"],
+        ["cut", 3, 3, "1234.56", "1234.56"]
+      ].forEach(function ([how, a, b, expected, afterBlur]) {
+        const el = mount(boundOpts, "1234.56");
+        if (how === "cut") {
+          dispatchCut(el, a, b);
+        } else {
+          $.caret(el, a, b);
+          $(el).SendKey(keys[how]);
+        }
+        assert.strictEqual(
+          el.value,
+          expected,
+          `min/max [${a},${b}] ${how} focused`
+        );
+        $(el).trigger("blur");
+        assert.strictEqual(
+          el.value,
+          afterBlur,
+          `min/max [${a},${b}] ${how} blur`
+        );
+      });
+
+      // Joining still works when the result stays within [min, max]
+      {
+        const el = mount(boundOpts, "12.5");
+        $.caret(el, 2, 2);
+        $(el).SendKey(keys.Delete);
+        assert.strictEqual(el.value, "125");
+
+        // Replacing all integer digits below positive min stays editable until blur
+        el.inputmask.setValue("1234.56");
+        $.caret(el, 0, 4);
+        $(el).SendKey("9");
+        assert.strictEqual(el.value, "9.56");
+        $(el).trigger("blur");
+        assert.strictEqual(el.value, "10");
+      }
+
+      // 3. Partial paste parses the spliced text as one amount
+      [
+        [{ alias: "currency" }, "1234.56", 1, 3, "9.8", "19.83"],
+        [
+          { alias: "currency", numericInput: true },
+          "1234.56",
+          2,
+          8,
+          "98",
+          "198.00"
+        ],
+        [{ alias: "percentage" }, "34", 1, 1, "98", "100 %"],
+        [euOpts, "1234,56", 1, 3, "9,8", "19,83"],
+        [decOpts, "-1234.56", 0, 0, "98", "-981,234.56"],
+        [decOpts, "-1234.56", 1, 4, "9.8", "-9.83"],
+        [
+          { alias: "decimal", digits: 2, prefix: "$ ", suffix: " m2" },
+          "1234.56",
+          3,
+          5,
+          "9.8",
+          "$ 19.85 m2"
+        ]
+      ].forEach(function ([opts, val, a, b, clip, expected]) {
+        const el = mount(opts, val);
+        $.caret(el, a, b);
+        $(el).paste(clip);
+        assert.strictEqual(
+          el.value,
+          expected,
+          `DOM paste ${clip} at [${a},${b}] in ${val}`
+        );
+        const im = Inputmask(opts).setValue(val);
+        assert.strictEqual(
+          im.setSelection(a, b).paste(clip).value,
+          expected,
+          `headless paste ${clip} at [${a},${b}] in ${val}`
+        );
+      });
+
+      // 4. Select-all paste of non-numeric text keeps the value; empty paste clears
+      [
+        [{ alias: "currency" }, "1234.56", "1,234.56"],
+        [{ alias: "currency", numericInput: true }, "1234.56", "1,234.56"],
+        [decOpts, "-1234.56", "-1,234.56"],
+        [{ alias: "percentage" }, "34", "34 %"],
+        [{ alias: "integer", groupSeparator: "," }, "1234", "1,234"],
+        [
+          { alias: "decimal", digits: 2, prefix: "$ ", suffix: " m2" },
+          "1234.56",
+          "$ 1234.56 m2"
+        ],
+        [
+          { alias: "currency", negationSymbol: { front: "(", back: ")" } },
+          "-1234.56",
+          "(1,234.56)"
+        ]
+      ].forEach(function ([opts, val, expected]) {
+        const el = mount(opts, val);
+        $.caret(el, 0, el.value.length);
+        $(el).paste("abc");
+        assert.strictEqual(el.value, expected, `select-all paste abc: ${expected}`);
+
+        const im = Inputmask(opts).setValue(val);
+        assert.strictEqual(
+          im.setSelection(0, im.value.length).paste("abc").value,
+          expected
+        );
+        assert.strictEqual(
+          im.setSelection(0, im.value.length).paste("").unmaskedValue,
+          ""
+        );
+      });
+
+      // Typing "." into an empty currency field keeps it empty until a digit is entered
+      {
+        const el = mount({ alias: "currency" });
+        $(el).SendKey(".");
+        assert.strictEqual(el.inputmask._valueGet(true), "0.00");
+        assert.strictEqual(el.value, "");
+        assert.strictEqual(el.inputmask.unmaskedvalue(), "");
+        $(el).trigger("blur");
+        assert.strictEqual(el.inputmask._valueGet(true), "");
+        assert.strictEqual(el.value, "");
+
+        const el2 = mount({ alias: "currency" });
+        $(el2).Type(".45");
+        assert.strictEqual(el2.value, "0.45");
+        assert.strictEqual(el2.inputmask.unmaskedvalue(), "0.45");
       }
     }
   );
