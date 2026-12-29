@@ -6562,92 +6562,82 @@ export default function (qunit, Inputmask) {
 
       // Plain numbers set on numeric-looking prefixes (-, 0., 1) and jitMasking
       // with suffixes must not strip leading sign/digits as prefix.
-      assert.strictEqual(
-        Inputmask({
-          alias: "decimal",
-          prefix: "-",
-          negationSymbol: { front: "(", back: ")" }
-        }).setValue("-0.25").unmaskedValue,
+      function checkUnmasked(opts, value, expected) {
+        assert.strictEqual(
+          Inputmask(opts).setValue(value).unmaskedValue,
+          expected,
+          `setValue(${value}) with ${JSON.stringify(opts)}`
+        );
+      }
+
+      const negationSymbol = { front: "(", back: ")" };
+      checkUnmasked(
+        { alias: "decimal", prefix: "-", negationSymbol },
+        "-0.25",
         "(0.25)"
       );
-      assert.strictEqual(
-        Inputmask({ alias: "currency", prefix: "-" }).setValue("-5.2")
-          .unmaskedValue,
-        "-5.20"
-      );
-      assert.strictEqual(
-        Inputmask({
+      checkUnmasked({ alias: "currency", prefix: "-" }, "-5.2", "-5.20");
+      checkUnmasked(
+        {
           alias: "currency",
           prefix: "-",
           groupSeparator: "",
           suffix: ",-",
           jitMasking: true
-        }).setValue("-0.25").unmaskedValue,
+        },
+        "-0.25",
         "-0.25"
       );
-      assert.strictEqual(
-        Inputmask({
-          alias: "decimal",
-          prefix: "-",
-          jitMasking: true,
-          min: -5000
-        }).setValue("-5.2").unmaskedValue,
+      checkUnmasked(
+        { alias: "decimal", prefix: "-", jitMasking: true, min: -5000 },
+        "-5.2",
         "-5.2"
       );
-      assert.strictEqual(
-        Inputmask({
-          alias: "numeric",
-          prefix: "0.",
-          suffix: " 1/2",
-          jitMasking: true
-        }).setValue("0.5").unmaskedValue,
+      checkUnmasked(
+        { alias: "numeric", prefix: "0.", suffix: " 1/2", jitMasking: true },
+        "0.5",
         "0.5"
       );
-      assert.strictEqual(
-        Inputmask({
+      checkUnmasked(
+        {
           alias: "numeric",
           prefix: "-",
           suffix: " p.a.",
           jitMasking: true,
-          negationSymbol: { front: "(", back: ")" }
-        }).setValue("-5.2").unmaskedValue,
+          negationSymbol
+        },
+        "-5.2",
         "(5.2)"
       );
-      assert.strictEqual(
-        Inputmask({
+      checkUnmasked(
+        {
           alias: "currency",
           prefix: "0.",
           groupSeparator: "",
           suffix: " %",
           jitMasking: true,
-          negationSymbol: { front: "(", back: ")" }
-        }).setValue("0.5").unmaskedValue,
+          negationSymbol
+        },
+        "0.5",
         "0.50"
       );
-      assert.strictEqual(
-        Inputmask({
-          alias: "decimal",
-          prefix: "0.",
-          suffix: "%",
-          jitMasking: true
-        }).setValue("-0.25").unmaskedValue,
+      checkUnmasked(
+        { alias: "decimal", prefix: "0.", suffix: "%", jitMasking: true },
+        "-0.25",
         "-0.25"
       );
-      assert.strictEqual(
-        Inputmask({
+      checkUnmasked(
+        {
           alias: "decimal",
           prefix: "-",
           suffix: " m2",
           jitMasking: true,
-          negationSymbol: { front: "(", back: ")" }
-        }).setValue("-5.2").unmaskedValue,
+          negationSymbol
+        },
+        "-5.2",
         "(5.2)"
       );
-      assert.strictEqual(
-        Inputmask({ alias: "decimal", prefix: "1" }).setValue("12")
-          .unmaskedValue,
-        "12"
-      );
+      checkUnmasked({ alias: "decimal", prefix: "1" }, "12", "12");
     }
   );
 
@@ -7012,80 +7002,59 @@ export default function (qunit, Inputmask) {
     function (assert) {
       const fixture = document.getElementById("qunit-fixture");
       const firstDigit = { x: { validator: "[1-3]" } };
-      let seq = 0;
+
+      function mount(opts, source, input) {
+        const el = document.createElement("input");
+        el.type = "text";
+        if (source === "stored") el.value = input;
+        fixture.appendChild(el);
+        Inputmask(opts).mask(el);
+        if (source === "assigned") el.value = input;
+        return el;
+      }
 
       function runCase(
         opts,
         input,
         expectedBySource,
         expectedComplete,
-        expectedUnmaskedBySource
+        expectedUnmasked
       ) {
         for (const source of ["typed", "stored", "assigned"]) {
-          const el = document.createElement("input");
-          el.type = "text";
-          el.id = "exp-mask-" + ++seq;
-          if (source === "stored") el.value = input;
-          fixture.appendChild(el);
-          Inputmask(opts).mask(el);
+          const el = mount(opts, source, input),
+            label = `${opts.mask} (${source} ${input})`;
           if (source === "typed") {
             el.focus();
             $(el).Type(input);
-            if (expectedComplete !== undefined) {
-              assert.strictEqual(
-                el.inputmask.isComplete(),
-                expectedComplete,
-                `${opts.mask} (${source} ${input}) isComplete before blur`
-              );
-            }
-            el.blur();
-          } else if (source === "assigned") {
-            el.value = input;
-            if (expectedComplete !== undefined) {
-              assert.strictEqual(
-                el.inputmask.isComplete(),
-                expectedComplete,
-                `${opts.mask} (${source} ${input}) isComplete before blur`
-              );
-            }
-            el.focus();
-            el.blur();
-          } else {
-            if (expectedComplete !== undefined && !opts.clearIncomplete) {
-              assert.strictEqual(
-                el.inputmask.isComplete(),
-                expectedComplete,
-                `${opts.mask} (${source} ${input}) isComplete`
-              );
-            }
-            el.focus();
-            el.blur();
           }
+          if (
+            expectedComplete !== undefined &&
+            (source !== "stored" || !opts.clearIncomplete)
+          ) {
+            assert.strictEqual(
+              el.inputmask.isComplete(),
+              expectedComplete,
+              `${label} isComplete before blur`
+            );
+          }
+          if (source !== "typed") el.focus();
+          el.blur();
+
           const expected =
             typeof expectedBySource === "string"
               ? expectedBySource
               : expectedBySource[source];
-          const expectedUnmasked =
-            expectedUnmaskedBySource === undefined
-              ? expected
-              : typeof expectedUnmaskedBySource === "string"
-                ? expectedUnmaskedBySource
-                : expectedUnmaskedBySource[source];
-          assert.strictEqual(
-            el.value,
-            expected,
-            `${opts.mask} (${source} ${input}) display`
-          );
+          assert.strictEqual(el.value, expected, `${label} display`);
           assert.strictEqual(
             el.inputmask.unmaskedvalue(),
-            expectedUnmasked,
-            `${opts.mask} (${source} ${input}) unmasked`
+            expectedUnmasked ?? expected,
+            `${label} unmasked`
           );
           if (expectedComplete !== undefined && expected !== "") {
             assert.strictEqual(
               el.inputmask.isComplete(),
               expectedComplete,
-              `${opts.mask} (${source} ${input}) isComplete after blur`
+              `${label} isComplete after blur`
             );
           }
         }
@@ -7152,21 +7121,13 @@ export default function (qunit, Inputmask) {
 
       // Delete before the 1 in 1,234.56 keeps the decimal point (typed, stored, assigned)
       for (const source of ["typed", "stored", "assigned"]) {
-        const el = document.createElement("input");
-        el.type = "text";
-        el.id = "exp-del-" + ++seq;
-        if (source === "stored") el.value = "1,234.56";
-        fixture.appendChild(el);
-        Inputmask({ alias: "numeric", mask: "9,999.99" }).mask(el);
-        if (source === "typed") {
-          el.focus();
-          $(el).Type("1234.56");
-        } else if (source === "assigned") {
-          el.value = "1,234.56";
-          el.focus();
-        } else {
-          el.focus();
-        }
+        const el = mount(
+          { alias: "numeric", mask: "9,999.99" },
+          source,
+          "1,234.56"
+        );
+        el.focus();
+        if (source === "typed") $(el).Type("1234.56");
         assert.strictEqual(
           el.value,
           "1,234.56",
@@ -7237,23 +7198,22 @@ export default function (qunit, Inputmask) {
       );
 
       // 5. Explicit masks whose suffix contains a digit do not absorb the suffix digit
-      for (const [opts, raw, formatted, unmasked] of [
-        [{ alias: "numeric", mask: "9,999 m2" }, "10", "1,0 m2", "10"],
-        [{ alias: "numeric", mask: "9,999 m2" }, "1234", "1,234 m2", "1234"],
-        [{ alias: "numeric", mask: "99,999 m2" }, "5", "5, m2", "5"],
+      for (const [opts, raw, formatted] of [
+        [{ alias: "numeric", mask: "9,999 m2" }, "10", "1,0 m2"],
+        [{ alias: "numeric", mask: "9,999 m2" }, "1234", "1,234 m2"],
+        [{ alias: "numeric", mask: "99,999 m2" }, "5", "5, m2"],
         [
           { alias: "numeric", mask: "$ 9.999 m2", radixPoint: "," },
           "10",
-          "$ 1.0 m2",
-          "10"
+          "$ 1.0 m2"
         ],
-        [{ alias: "numeric", mask: "9[99] m2" }, "12", "12 m2", "12"]
+        [{ alias: "numeric", mask: "9[99] m2" }, "12", "12 m2"]
       ]) {
         const fmt = Inputmask.format(raw, opts);
         assert.strictEqual(fmt, formatted, `${opts.mask} format(${raw})`);
         assert.strictEqual(
           Inputmask.unmask(fmt, opts),
-          unmasked,
+          raw,
           `${opts.mask} unmask(format(${raw}))`
         );
         assert.strictEqual(
@@ -7263,13 +7223,7 @@ export default function (qunit, Inputmask) {
         );
 
         for (const source of ["stored", "assigned"]) {
-          const el = document.createElement("input");
-          el.type = "text";
-          el.id = "exp-sfx-" + ++seq;
-          if (source === "stored") el.value = formatted;
-          fixture.appendChild(el);
-          Inputmask(opts).mask(el);
-          if (source === "assigned") el.value = formatted;
+          const el = mount(opts, source, formatted);
           el.focus();
           el.blur();
           assert.strictEqual(
@@ -7279,7 +7233,7 @@ export default function (qunit, Inputmask) {
           );
           assert.strictEqual(
             el.inputmask.unmaskedvalue(),
-            unmasked,
+            raw,
             `${opts.mask} (${source} ${formatted}) unmasked`
           );
         }
@@ -7343,15 +7297,11 @@ export default function (qunit, Inputmask) {
         "123"
       );
       {
-        const el = document.createElement("input");
-        el.type = "text";
-        el.id = "exp-ni-zeros-" + ++seq;
-        fixture.appendChild(el);
-        Inputmask({
+        const el = mount({
           alias: "numeric",
           mask: "999.99",
           numericInput: true
-        }).mask(el);
+        });
         el.focus();
         $(el).Type("00123");
         el.blur();
@@ -7374,9 +7324,23 @@ export default function (qunit, Inputmask) {
           HTMLInputElement.prototype,
           "value"
         );
-      let seq = 0;
 
-      function dispatchInput(el, inputType, data) {
+      function nativeEdit(el, inputType, data) {
+        const cur = nativeValueDesc.get.call(el),
+          start = el.selectionStart ?? cur.length,
+          end = el.selectionEnd ?? start,
+          from =
+            inputType === "deleteContentBackward" && start === end
+              ? Math.max(0, start - 1)
+              : start,
+          text = data ?? "",
+          caret = from + text.length;
+        nativeValueDesc.set.call(
+          el,
+          cur.slice(0, from) + text + cur.slice(end)
+        );
+        el.setSelectionRange(caret, caret);
+
         const evt = new InputEvent("input", {
           bubbles: true,
           cancelable: true,
@@ -7403,36 +7367,17 @@ export default function (qunit, Inputmask) {
         );
       }
 
-      function nativeInsert(el, text) {
-        const cur = nativeValueDesc.get.call(el),
-          start = el.selectionStart ?? cur.length,
-          end = el.selectionEnd ?? start;
-        nativeValueDesc.set.call(el, cur.slice(0, start) + text + cur.slice(end));
-        el.setSelectionRange(start + text.length, start + text.length);
-      }
-
-      function nativeDeleteBackward(el) {
-        const cur = nativeValueDesc.get.call(el),
-          start = el.selectionStart ?? cur.length,
-          end = el.selectionEnd ?? start,
-          delStart = start === end ? Math.max(0, start - 1) : start;
-        nativeValueDesc.set.call(el, cur.slice(0, delStart) + cur.slice(end));
-        el.setSelectionRange(delStart, delStart);
-      }
-
       function mountFocused(opts, runFocusNow = true) {
         const el = document.createElement("input");
         el.type = "text";
-        el.id = "ime-num-" + ++seq;
         fixture.appendChild(el);
         Inputmask(opts).mask(el);
         el.focus();
         if (runFocusNow) {
           // Trigger focus initialization immediately as when focus has settled
-          el.inputmask.engine.onFocus();
-          el.inputmask._valueSet(el.inputmask.engine.getDisplayValue(), true);
-          const pos = el.inputmask.engine.getInitialCaret();
-          el.setSelectionRange(pos, pos);
+          const { value, caret } = el.inputmask.engine.onFocus();
+          el.inputmask._valueSet(value, true);
+          el.setSelectionRange(caret, caret);
         }
         return el;
       }
@@ -7441,15 +7386,10 @@ export default function (qunit, Inputmask) {
         for (const ch of chars) {
           dispatchKey(el, "keydown", keyName);
           if (ch === "<") {
-            nativeDeleteBackward(el);
-            dispatchInput(el, "deleteContentBackward", null);
+            nativeEdit(el, "deleteContentBackward", null);
           } else {
-            nativeInsert(el, ch);
-            dispatchInput(el, "insertCompositionText", ch);
-            if (commitPerChar) {
-              nativeInsert(el, ch);
-              dispatchInput(el, "insertText", ch);
-            }
+            nativeEdit(el, "insertCompositionText", ch);
+            if (commitPerChar) nativeEdit(el, "insertText", ch);
           }
           dispatchKey(el, "keyup", keyName);
         }
@@ -7486,7 +7426,7 @@ export default function (qunit, Inputmask) {
               "123"
             ]
           ]) {
-            const el = mountFocused(opts, true);
+            const el = mountFocused(opts);
             typeDesktopIme(el, chars, keyName, true);
             assert.strictEqual(
               el.inputmask._valueGet(true),
@@ -7505,7 +7445,7 @@ export default function (qunit, Inputmask) {
       // 2. Open composition: inputFallBackEvent rewrites oldVal first even when
       //    the masked output equals nativeVal, ending Chrome's open composition
       {
-        const el = mountFocused({ alias: "currency" }, true);
+        const el = mountFocused({ alias: "currency" });
         const writes = [];
         const origValueSet = el.inputmask._valueSet;
         el.inputmask._valueSet = function (v, overrule) {
@@ -7552,8 +7492,7 @@ export default function (qunit, Inputmask) {
           false
         );
         for (const ch of "0.05") {
-          nativeInsert(el2, ch);
-          dispatchInput(el2, "insertText", ch);
+          nativeEdit(el2, "insertText", ch);
         }
         assert.strictEqual(
           el2.inputmask._valueGet(true),
@@ -7563,8 +7502,7 @@ export default function (qunit, Inputmask) {
 
         const el3 = mountFocused({ alias: "percentage" }, false);
         for (const ch of "-12") {
-          nativeInsert(el3, ch);
-          dispatchInput(el3, "insertText", ch);
+          nativeEdit(el3, "insertText", ch);
         }
         assert.strictEqual(
           el3.inputmask._valueGet(true),
