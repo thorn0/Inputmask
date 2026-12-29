@@ -7512,4 +7512,247 @@ export default function (qunit, Inputmask) {
       }
     }
   );
+
+  qunit.test(
+    "explicit masks preserve oversized stored amounts and roll back non-fitting partial pastes",
+    function (assert) {
+      const fixture = document.getElementById("qunit-fixture"),
+        opts = { alias: "numeric", mask: "999.99", numericInput: true };
+      let seq = 0;
+
+      function mount(maskOpts, initialVal) {
+        const el = document.createElement("input");
+        el.type = "text";
+        el.id = "exp-over-" + ++seq;
+        if (initialVal !== undefined) el.value = initialVal;
+        fixture.appendChild(el);
+        Inputmask(maskOpts).mask(el);
+        return el;
+      }
+
+      // Stored, setValue, and assigned oversized amounts are preserved as incomplete
+      const stored = mount(opts, "12345.67");
+      assert.strictEqual(stored.value, "12345.67");
+      assert.strictEqual(stored.inputmask.unmaskedvalue(), "12345.67");
+      assert.false(stored.inputmask.isComplete());
+
+      const im = Inputmask(opts).setValue("12345.67");
+      assert.strictEqual(im.value, "12345.67");
+      assert.false(im.isComplete());
+      assert.strictEqual(
+        im.setSelection(im.value.length, im.value.length).backspace().value,
+        "1234.56"
+      );
+      assert.strictEqual(im.backspace().value, "123.45");
+      assert.true(im.isComplete());
+
+      // Whole-field and empty pastes cap digits to mask capacity
+      const elPaste = mount(opts);
+      elPaste.focus();
+      elPaste.inputmask.engine.onFocus();
+      elPaste.inputmask._valueSet(
+        elPaste.inputmask.engine.getDisplayValue(),
+        true
+      );
+      $(elPaste).paste("12345.67");
+      assert.strictEqual(elPaste.value, "123.45");
+      assert.strictEqual(elPaste.inputmask.unmaskedvalue(), "123.45");
+      assert.true(elPaste.inputmask.isComplete());
+
+      elPaste.inputmask.setValue("12.34");
+      elPaste.select();
+      $(elPaste).paste("98765.43");
+      assert.strictEqual(elPaste.value, "987.65");
+      elPaste.select();
+      $(elPaste).paste("5");
+      assert.strictEqual(elPaste.value, "5.00");
+
+      elPaste.value = "12345.67";
+      assert.strictEqual(elPaste.value, "12345.67");
+      assert.false(elPaste.inputmask.isComplete());
+
+      im.setValue("12345.67");
+      im.setSelection(0, im.value.length).paste("12345.67");
+      assert.strictEqual(im.value, "123.45");
+      assert.true(im.isComplete());
+      assert.strictEqual(
+        Inputmask({ ...opts, mask: "$ 9,999.99 kg" }).paste("$ 12,345.67 kg")
+          .value,
+        "$ 1,234.56 kg"
+      );
+      assert.strictEqual(Inputmask(opts).paste("00012.34").value, "12.34");
+      assert.strictEqual(Inputmask(opts).paste("999.995").value, "999.99");
+      assert.strictEqual(
+        Inputmask({ ...opts, mask: "9.9999" }).paste("123").value,
+        "0.0123"
+      );
+      assert.strictEqual(
+        im.setValue("12.34").setSelection(0, 1).paste("98765").value,
+        "982.34"
+      );
+
+      // Partial paste on an oversized amount rolls back when no pasted digit fits
+      const elOver = mount(opts, "1234.56");
+      elOver.focus();
+      $.caret(elOver, 2);
+      $(elOver).paste("98");
+      assert.strictEqual(elOver.value, "1234.56");
+      assert.strictEqual(elOver.inputmask.unmaskedvalue(), "1234.56");
+      assert.false(elOver.inputmask.isComplete());
+
+      const imOver = Inputmask(opts).setValue("1234.56");
+      assert.strictEqual(imOver.setSelection(2, 2).paste("98").value, "1234.56");
+      assert.strictEqual(
+        imOver.setSelection(1, 2).paste("98").value,
+        "1234.56",
+        "single selected digit is not deleted when none of the pasted digits fit"
+      );
+      assert.strictEqual(
+        imOver.setSelection(1, 3).paste("98").value,
+        "194.56",
+        "two selected digits make room for one pasted digit"
+      );
+
+      // Non-numericInput partial paste also rolls back when nothing fits
+      const imMax = Inputmask({ alias: "numeric", max: 150 }).setValue("123");
+      assert.strictEqual(imMax.setSelection(1, 2).paste("98").value, "123");
+      const imAlpha = Inputmask({ alias: "numeric" }).setValue("123");
+      assert.strictEqual(imAlpha.setSelection(1, 2).paste("ab").value, "123");
+
+      // Non-numericInput explicit mask preserves oversized stored amount and allows Backspace
+      const imPlain = Inputmask({ alias: "numeric", mask: "999.99" }).setValue(
+        "12345.67"
+      );
+      assert.strictEqual(imPlain.value, "12345.67");
+      assert.false(imPlain.isComplete());
+      assert.strictEqual(imPlain.setSelection(5, 5).backspace().value, "1234.67");
+      assert.strictEqual(
+        imPlain.setSelection(0, imPlain.value.length).paste("12345.67").value,
+        "123.67"
+      );
+      assert.true(imPlain.isComplete());
+
+      // Explicit numericInput keeps significant zero with empty placeholder & preserves scale
+      const emptyPhOpts = {
+          alias: "numeric",
+          mask: "999.99 m2",
+          numericInput: true,
+          placeholder: ""
+        },
+        imEmptyPh = Inputmask(emptyPhOpts).input("5");
+      assert.strictEqual(imEmptyPh.getValue(), "0.05 m2");
+      assert.strictEqual(imEmptyPh.unmaskedvalue(), "0.05");
+      assert.strictEqual(
+        Inputmask.unmask(imEmptyPh.getValue(), emptyPhOpts),
+        "0.05"
+      );
+      assert.strictEqual(
+        Inputmask({
+          alias: "numeric",
+          numericInput: true,
+          mask: "Rs. 9.999,9{3} kg",
+          radixPoint: ","
+        })
+          .setValue("5")
+          .getValue(),
+        "Rs. 5,000 kg"
+      );
+    }
+  );
+
+  qunit.test(
+    "multi-digit composition replacement keeps caret before decimals, deduplicates, and rounds integer amounts",
+    function (assert) {
+      const fixture = document.getElementById("qunit-fixture");
+      let seq = 0;
+
+      function mountFocused(opts) {
+        const el = document.createElement("input");
+        el.type = "text";
+        el.id = "ime-multi-" + ++seq;
+        fixture.appendChild(el);
+        Inputmask(opts).mask(el);
+        el.focus();
+        el.inputmask.engine.onFocus();
+        el.inputmask._valueSet(el.inputmask.engine.getDisplayValue(), true);
+        const pos = el.inputmask.engine.getInitialCaret();
+        el.setSelectionRange(pos, pos);
+        return el;
+      }
+
+      // 1. Multi-digit composition into empty currency keeps caret before ".00" and deduplicates
+      {
+        const el = mountFocused({ alias: "currency" });
+        $(el).SendKey(keys.Process);
+        $(el).input("012.00", 3, 3, "insertCompositionText", "12");
+        assert.strictEqual(el.value, "12.00");
+        assert.strictEqual(el.selectionStart, 2);
+        if (!mobile) {
+          $(el).input("1212.00", 4, 4, "insertText", "12");
+          assert.strictEqual(el.value, "12.00");
+          assert.strictEqual(el.inputmask.unmaskedvalue(), "12.00");
+        }
+      }
+
+      // 2. Multi-digit composition replacing full currency selection keeps caret before ".00" and deduplicates
+      {
+        const el = mountFocused({ alias: "currency" });
+        el.inputmask.setValue("34.56");
+        el.select();
+        $(el).SendKey(keys.Process);
+        $(el).input("12", 2, 2, "insertCompositionText", "12");
+        assert.strictEqual(el.value, "12.00");
+        assert.strictEqual(el.selectionStart, 2);
+        if (!mobile) {
+          $(el).input("1212.00", 4, 4, "insertText", "12");
+          assert.strictEqual(el.value, "12.00");
+        }
+      }
+
+      // 3. Replacing a whole currency field with "1234" gives "1,234.00" (not "12.34")
+      {
+        const el = mountFocused({ alias: "currency" });
+        el.inputmask.setValue("34.56");
+        el.select();
+        $(el).SendKey(keys.Process);
+        $(el).input("1234", 4, 4, "insertCompositionText", "1234");
+        assert.strictEqual(el.value, "1,234.00");
+        assert.strictEqual(el.selectionStart, 5);
+        if (!mobile) {
+          $(el).input("1,2341234.00", 9, 9, "insertText", "1234");
+          assert.strictEqual(el.value, "1,234.00");
+        }
+
+        el.inputmask.setValue("34.56");
+        el.select();
+        $(el).input("1234", 4, 4, "insertText", "1234");
+        assert.strictEqual(el.value, "1,234.00");
+        assert.strictEqual(el.selectionStart, 5);
+
+        el.inputmask.setValue("34.56");
+        el.select();
+        $(el).paste("1234");
+        assert.strictEqual(el.value, "1,234.00");
+      }
+
+      // 4. Multi-digit composition & partial insertText with decimals in integer fields round cleanly
+      {
+        const el = mountFocused({ alias: "integer", groupSeparator: "," });
+        $(el).SendKey(keys.Process);
+        $(el).input("01234.56", 8, 8, "insertCompositionText", "1234.56");
+        assert.strictEqual(el.value, "1,235");
+        assert.strictEqual(el.inputmask.unmaskedvalue(), "1235");
+
+        const el2 = mountFocused({
+          alias: "integer",
+          prefix: "$",
+          groupSeparator: ","
+        });
+        el2.inputmask.setValue("1234");
+        $(el2).input("$1,56.78", 8, "insertText");
+        assert.strictEqual(el2.value, "$157");
+        assert.strictEqual(el2.inputmask.unmaskedvalue(), "157");
+      }
+    }
+  );
 }

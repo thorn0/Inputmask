@@ -273,7 +273,7 @@ export default function ($, Inputmask) {
     input.dispatchEvent(evt);
   };
 
-  $.fn.input = function (inputStr, caretBegin, caretEnd, inputType) {
+  $.fn.input = function (inputStr, caretBegin, caretEnd, inputType, data) {
     // allow inputType as 3rd argument
     if (typeof caretEnd === "string") {
       inputType = caretEnd;
@@ -289,7 +289,8 @@ export default function ($, Inputmask) {
         bubbles: true,
         cancelable: true,
         composed: true,
-        inputType
+        inputType,
+        data
       });
       // WebKit ignores inputType in the InputEvent init dictionary
       // (https://bugs.webkit.org/show_bug.cgi?id=170416), so on Safari it stays
@@ -299,6 +300,11 @@ export default function ($, Inputmask) {
       if (evt.inputType !== inputType) {
         Object.defineProperty(evt, "inputType", {
           value: inputType
+        });
+      }
+      if (data !== undefined && evt.data !== data) {
+        Object.defineProperty(evt, "data", {
+          value: data
         });
       }
       input.dispatchEvent(evt);
