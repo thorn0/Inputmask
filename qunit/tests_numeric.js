@@ -8198,4 +8198,171 @@ export default function (qunit, Inputmask) {
       assert.strictEqual(elHalf.value, "50.50");
     }
   );
+
+  qunit.test(
+    "Samsung Android keyboard stale composition over existing text inserts only the last character",
+    function (assert) {
+      const fixture = document.getElementById("qunit-fixture");
+      let seq = 0;
+
+      function mount(opts, val) {
+        const el = document.createElement("input");
+        el.type = "text";
+        el.id = "samsung-ime-" + ++seq;
+        fixture.appendChild(el);
+        Inputmask(opts).mask(el);
+        el.focus();
+        el.inputmask.engine.onFocus();
+        if (val !== undefined) el.inputmask.setValue(val);
+        el.inputmask._valueSet(el.inputmask.engine.getDisplayValue(), true);
+        return el;
+      }
+
+      function dispatchComp(el, type, data) {
+        const ev = new CompositionEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          data
+        });
+        el.dispatchEvent(ev);
+      }
+
+      function replaySamsungStep(el, cursor, replaced, sent, rawField) {
+        el.setSelectionRange(cursor, cursor);
+        dispatchComp(el, "compositionstart", "");
+        dispatchComp(el, "compositionupdate", replaced);
+        const kd = new KeyboardEvent("keydown", {
+          key: "Unidentified",
+          bubbles: true,
+          cancelable: true
+        });
+        Object.defineProperty(kd, "keyCode", { value: 229 });
+        Object.defineProperty(kd, "isComposing", { value: true });
+        el.dispatchEvent(kd);
+        dispatchComp(el, "compositionupdate", sent);
+        const bi = new InputEvent("beforeinput", {
+          bubbles: true,
+          cancelable: true,
+          inputType: "insertCompositionText",
+          data: sent
+        });
+        el.dispatchEvent(bi);
+        const afterCaret = rawField.indexOf(sent) + sent.length;
+        $(el).input(rawField, afterCaret, afterCaret, "insertCompositionText", sent);
+      }
+
+      // Recorded steps 1-5 from Galaxy A57 / Chrome 159 with Samsung keyboard
+      [
+        [
+          { alias: "currency", inputmode: "text" },
+          "-1",
+          2,
+          "-1.",
+          "0-12",
+          "0-1200",
+          "-12.00",
+          3,
+          "step 1: currency -1.00"
+        ],
+        [
+          { alias: "currency", inputmode: "text" },
+          "1234.5",
+          7,
+          "1,234.5",
+          "02341.56",
+          "02341.560",
+          "1,234.56",
+          8,
+          "step 2: currency 1,234.50"
+        ],
+        [
+          { alias: "decimal", digits: 2, inputmode: "text" },
+          "-1",
+          2,
+          "-1",
+          "0-12",
+          "0-12",
+          "-12",
+          3,
+          "step 3: decimal -1"
+        ],
+        [
+          { alias: "currency", numericInput: true, inputmode: "text" },
+          "-0.01",
+          5,
+          "-0.01",
+          "0.00-12",
+          "0.00-12",
+          "-0.12",
+          5,
+          "step 4: currency numericInput -0.01"
+        ],
+        [
+          { alias: "currency", prefix: "$ ", inputmode: "text" },
+          "-1",
+          4,
+          " 1.",
+          "0-12",
+          "-$0-1200",
+          "-$ 12.00",
+          5,
+          "step 5: currency prefix '$ ' -$ 1.00"
+        ]
+      ].forEach(function ([
+        opts,
+        initVal,
+        cursor,
+        replaced,
+        sent,
+        rawField,
+        expected,
+        expectedCaret,
+        label
+      ]) {
+        const el = mount(opts, initVal);
+        replaySamsungStep(el, cursor, replaced, sent, rawField);
+        assert.strictEqual(el.value, expected, label + " value");
+        assert.strictEqual(el.selectionStart, expectedCaret, label + " caret");
+      });
+
+      // Clean Android re-composition whose text begins with the existing span still appends cleanly
+      {
+        const el = mount({ alias: "currency", inputmode: "text" }, "1");
+        replaySamsungStep(el, 1, "1", "12", "12.00");
+        assert.strictEqual(el.value, "12.00", "clean prefix re-composition");
+        assert.strictEqual(el.selectionStart, 2, "clean re-composition caret");
+      }
+
+      // Backspace shortening an existing composing span is not misread as typing a character
+      {
+        const el = mount({ alias: "decimal", digits: 2, inputmode: "text" }, "-12");
+        replaySamsungStep(el, 3, "-12", "-1", "-1");
+        assert.strictEqual(el.value, "-1", "prefix-shortening backspace");
+      }
+
+      // Whole-field replacement with a selection is not truncated to one character
+      {
+        const el = mount({ alias: "currency", inputmode: "text" }, "34.56");
+        el.setSelectionRange(0, el.value.length);
+        dispatchComp(el, "compositionstart", "34.56");
+        dispatchComp(el, "compositionupdate", "1234");
+        $(el).input("1234", 4, 4, "insertCompositionText", "1234");
+        assert.strictEqual(
+          el.value,
+          "1,234.00",
+          "select-all composition replacement still inserts full amount"
+        );
+      }
+
+      // Pasting still works after a composition ends
+      {
+        const el = mount({ alias: "currency", inputmode: "text" }, "-1");
+        replaySamsungStep(el, 2, "-1.", "0-12", "0-1200");
+        assert.strictEqual(el.value, "-12.00");
+        el.setSelectionRange(0, el.value.length);
+        $(el).paste("987.65");
+        assert.strictEqual(el.value, "987.65");
+      }
+    }
+  );
 }
