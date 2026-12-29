@@ -7114,9 +7114,35 @@ export default function (qunit, Inputmask) {
       runCase(
         { alias: "numeric", mask: "9,999 kg" },
         "12",
-        "1,2 kg",
+        "12 kg",
         undefined,
         "12"
+      );
+
+      runCase({ alias: "numeric", mask: "9,999", max: 500 }, "700", {
+        stored: "500",
+        assigned: "500",
+        typed: "70"
+      });
+      runCase(
+        { alias: "numeric", mask: "99,99,999" },
+        "123456",
+        "1,23,456",
+        undefined,
+        "123456"
+      );
+
+      // Groups that are not thousands can be a code: filled from the left
+      const code = { alias: "numeric", mask: "999 99 99" };
+      runCase(code, "1234567", "123 45 67", undefined, "1234567");
+      runCase(code, "123", "123  ", undefined, "123");
+      assert.strictEqual(
+        Inputmask.format("123.45", {
+          alias: "numeric",
+          mask: "999.99",
+          radixPoint: ""
+        }),
+        "123.45"
       );
 
       // Delete before the 1 in 1,234.56 keeps the decimal point (typed, stored, assigned)
@@ -7199,13 +7225,13 @@ export default function (qunit, Inputmask) {
 
       // 5. Explicit masks whose suffix contains a digit do not absorb the suffix digit
       for (const [opts, raw, formatted] of [
-        [{ alias: "numeric", mask: "9,999 m2" }, "10", "1,0 m2"],
+        [{ alias: "numeric", mask: "9,999 m2" }, "10", "10 m2"],
         [{ alias: "numeric", mask: "9,999 m2" }, "1234", "1,234 m2"],
-        [{ alias: "numeric", mask: "99,999 m2" }, "5", "5, m2"],
+        [{ alias: "numeric", mask: "99,999 m2" }, "5", "5 m2"],
         [
           { alias: "numeric", mask: "$ 9.999 m2", radixPoint: "," },
           "10",
-          "$ 1.0 m2"
+          "$ 10 m2"
         ],
         [{ alias: "numeric", mask: "9[99] m2" }, "12", "12 m2"]
       ]) {
