@@ -83,6 +83,7 @@
 - assigning `input.value` or calling `setValue()` on an unfocused field no longer measures or scrolls the field to position the caret; the start of a long value stays visible (#2653)
 - numeric fields keep the desktop Japanese IME composition workaround (#2662) so committed digits (including full-field replacements) are not duplicated, open compositions are terminated before applying edits, multi-digit composed replacements keep the caret before fixed decimals (and replace currency with `1,234.00` rather than `12.34`), and input arriving before deferred focus settles stays synced
 - numeric selection edits and pastes: typing over a selection containing the decimal point preserves the point, deleting or cutting across the decimal point preserves it when joining would exceed `max` or `min`, partial pastes parse the resulting spliced text as one amount (including `numericInput` and bounded aliases like `percentage`), pasting non-numeric text over a full selection preserves the existing value, collapsed `cut` is a no-op, pressing `.` in an empty fixed-decimal field keeps it empty until a digit is entered, and forward `Delete` with `numericInput: true` shifts the remaining digits when the integer part is non-zero (while `0.55` before the last `5` stays `0.50`)
+- numeric fields with a stored or set `0` now replace that zero when typing or pasting with the cursor in front of it (`|0.00` + `1234.56` → `1,234.56`, `|0.00` + `-1234.56` → `-1,234.56`, `|0` + `12` → `12`), matching an empty field showing `0.00`
 
 ### Tests
 

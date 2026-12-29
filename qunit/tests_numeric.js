@@ -8060,4 +8060,142 @@ export default function (qunit, Inputmask) {
       assert.strictEqual(elTyped.value, "0.50");
     }
   );
+
+  qunit.test(
+    "typing or pasting in front of a stored or set 0 replaces the zero like an empty field",
+    function (assert) {
+      const fixture = document.getElementById("qunit-fixture");
+      let seq = 0;
+
+      function mount(opts, initialVal, useSetValue) {
+        const el = document.createElement("input");
+        el.type = "text";
+        el.id = "zero-front-" + ++seq;
+        if (!useSetValue && initialVal !== undefined) {
+          el.setAttribute("value", initialVal);
+        }
+        fixture.appendChild(el);
+        Inputmask(opts).mask(el);
+        el.focus();
+        if (useSetValue && initialVal !== undefined) {
+          el.inputmask.setValue(initialVal);
+        }
+        return el;
+      }
+
+      // Stored and set 0 across currency, integer, decimal, affixes, numericInput
+      [
+        [{ alias: "currency" }, "0", "1234.56", "1,234.56", "currency |0.00"],
+        [
+          { alias: "currency" },
+          "0",
+          "-1234.56",
+          "-1,234.56",
+          "currency |0.00 negative"
+        ],
+        [
+          { alias: "currency", prefix: "$ ", suffix: " m2" },
+          "0",
+          "1234.56",
+          "$ 1,234.56 m2",
+          "currency affixes |0.00"
+        ],
+        [
+          { alias: "currency", negationSymbol: { front: "(", back: ")" } },
+          "0",
+          "-1234.56",
+          "(1,234.56)",
+          "currency parens |0.00"
+        ],
+        [{ alias: "integer" }, "0", "12", "12", "integer |0"],
+        [{ alias: "integer" }, "0", "-12", "-12", "integer |0 negative"],
+        [{ alias: "decimal", digits: 2 }, "0", "12", "12", "decimal |0"],
+        [{ alias: "decimal", digits: 2 }, "0", ".5", "0.5", "decimal |0 dot"],
+        [
+          { alias: "currency", numericInput: true },
+          "0",
+          "123456",
+          "1,234.56",
+          "currency numericInput |0.00"
+        ],
+        [
+          { alias: "currency", numericInput: true },
+          "0",
+          "-123456",
+          "-1,234.56",
+          "currency numericInput |0.00 negative"
+        ],
+        [
+          { alias: "integer", stripLeadingZeroes: false },
+          "0",
+          "12",
+          "120",
+          "stripLeadingZeroes:false keeps 0"
+        ]
+      ].forEach(function ([opts, initVal, typed, expected, label]) {
+        [false, true].forEach(function (useSetValue) {
+          const el = mount(opts, initVal, useSetValue);
+          $.caret(el, 0, 0);
+          $(el).Type(typed);
+          assert.strictEqual(
+            el.value,
+            expected,
+            `${label} (${useSetValue ? "setValue" : "stored"})`
+          );
+        });
+
+        const im = Inputmask(opts).setValue(initVal);
+        assert.strictEqual(
+          im.setSelection(0, 0).input(typed).value,
+          expected,
+          `${label} (headless)`
+        );
+      });
+
+      // Mobile / inputEventOnly path when cursor lands before stored 0
+      {
+        const el = mount({ alias: "currency", inputEventOnly: true }, "0", true);
+        $.caret(el, 0, 0);
+        $(el).Type("1234.56");
+        assert.strictEqual(el.value, "1,234.56", "inputEventOnly |0.00");
+
+        const elNeg = mount(
+          { alias: "currency", inputEventOnly: true },
+          "0",
+          true
+        );
+        $.caret(elNeg, 0, 0);
+        $(elNeg).Type("-1234.56");
+        assert.strictEqual(
+          elNeg.value,
+          "-1,234.56",
+          "inputEventOnly |0.00 negative"
+        );
+      }
+
+      // Pasting in front of stored 0 also replaces the zero
+      [
+        [{ alias: "currency" }, "0", "12", "12.00"],
+        [{ alias: "currency" }, "0", "-1234.56", "-1,234.56"],
+        [{ alias: "integer" }, "0", "12", "12"],
+        [{ alias: "decimal", digits: 2, nullable: false }, "0", "98", "98"],
+        [{ alias: "currency" }, "0", "abc", "0.00"]
+      ].forEach(function ([opts, initVal, clip, expected]) {
+        const el = mount(opts, initVal, true);
+        $.caret(el, 0, 0);
+        $(el).paste(clip);
+        assert.strictEqual(el.value, expected, `paste ${clip} at |${initVal}`);
+      });
+
+      // Non-zero fractional values keep existing digit when typing before 0
+      const elHalf = mount(
+        { alias: "decimal", digits: 2, digitsOptional: false },
+        "0.5",
+        true
+      );
+      $.caret(elHalf, 0, 0);
+      $(elHalf).SendKey("5");
+      assert.strictEqual(elHalf.value, "50.50");
+    }
+  );
 }
