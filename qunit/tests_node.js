@@ -170,6 +170,130 @@ QUnit.test(
   }
 );
 
+QUnit.test(
+  "Headless numeric session: editing across group separators, selection, shortcuts, and ambiguous prefix",
+  function (assert) {
+    const Inputmask = require("../dist/inputmask").default;
+
+    const currency = new Inputmask("currency", { prefix: "$ " });
+    currency.input("1234.56");
+    assert.equal(currency.getValue(), "$ 1,234.56", "formatted currency");
+    assert.equal(currency.unmaskedvalue(), "1234.56", "unmasked currency");
+
+    // Insert digit inside integer part and verify caret jumps cleanly.
+    currency.setSelection(3, 3);
+    currency.input("9");
+    assert.equal(currency.getValue(), "$ 19,234.56", "inserted across group");
+    assert.deepEqual(
+      currency.getSelection(),
+      { begin: 4, end: 4 },
+      "caret tracks inserted digit"
+    );
+
+    // Delete selection spanning a group separator ("9,23").
+    currency.setSelection(3, 7);
+    currency.backspace();
+    assert.equal(currency.getValue(), "$ 14.56", "deleted across separator");
+
+    // Multiplier shortcut in headless mode.
+    currency.setValue("1.15");
+    currency.input("k");
+    assert.equal(currency.getValue(), "$ 1,150.00", "exact shortcut 1.15k");
+
+    // Indian numbering system with sign and front insertion.
+    const indian = new Inputmask("indianns");
+    indian.input("-12345.67");
+    indian.setSelection(1, 1);
+    indian.input("7");
+    assert.equal(indian.getValue(), "-7,12,345.67", "indianns front insert");
+
+    // Ambiguous "0." prefix with numeric setValue(0.25).
+    const prefixed = new Inputmask("decimal", {
+      digits: 2,
+      prefix: "0.",
+      autoUnmask: true
+    });
+    prefixed.setValue(0.25);
+    assert.equal(prefixed.getValue(), "0.0.25", "display keeps 0. prefix");
+    assert.equal(prefixed.unmaskedvalue(), "0.25", "unmasked keeps 0.25");
+
+    // Write contract: format()/setValue() take a value, unmask() takes display text.
+    const dashBase = { alias: "decimal", prefix: "-", radixPoint: "," };
+    const dashIm = new Inputmask(dashBase);
+    dashIm.setValue("-5,2");
+    assert.equal(dashIm.getValue(), "--5,2", "setValue plain negative");
+    assert.equal(dashIm.unmaskedvalue(), "-5,2", "unmasked negative");
+    assert.equal(
+      Inputmask.unmask("-5,2", dashBase),
+      "5,2",
+      "unmask display positive"
+    );
+    dashIm.setValue(Inputmask.unmask("-5,2", dashBase));
+    assert.equal(dashIm.getValue(), "-5,2", "setValue(unmask(display))");
+
+    // Escaped prefix, own mask 99.99, maskset facade, and negative-min typing.
+    assert.equal(
+      Inputmask.format("12.5", { alias: "decimal", prefix: "\\$" }),
+      "$12.5",
+      "escaped prefix"
+    );
+    assert.equal(
+      new Inputmask({ alias: "decimal", mask: "99.99" }).setValue("12.34").getValue(),
+      "12.34",
+      "own mask 99.99"
+    );
+    assert.equal(dashIm.maskset.maskLength, 4, "maskset facade length");
+    assert.equal(
+      new Inputmask("percentage", { min: -50 }).input("-5").getValue(),
+      "-5 %",
+      "negative min allows typing minus"
+    );
+    assert.equal(
+      new Inputmask("percentage", { max: -5 }).setValue("-10").getValue(),
+      "-10 %",
+      "negative max overrides default zero min on setValue"
+    );
+    assert.equal(
+      new Inputmask("percentage", { max: -5 }).input("-10").getValue(),
+      "-10 %",
+      "negative max overrides default zero min on typing"
+    );
+    assert.strictEqual(
+      new Inputmask("currency", {
+        nullable: false,
+        unmaskAsNumber: true
+      }).unmaskedvalue(),
+      0,
+      "empty nullable:false unmaskAsNumber returns 0"
+    );
+    assert.equal(
+      new Inputmask({ alias: "numeric", mask: "99999" }).input("12").getValue(),
+      "12",
+      "fixed own mask 99999 does not pad trailing zeros"
+    );
+    assert.equal(
+      new Inputmask({ alias: "decimal", mask: "999.99" })
+        .input("12.34")
+        .getValue(),
+      "12.34",
+      "fixed own mask 999.99 preserves decimal point"
+    );
+
+    // Headless setValue() invokes onBeforeMask for non-numeric text masks too.
+    let beforeMaskCalled = false;
+    const textIm = new Inputmask({
+      mask: "999",
+      onBeforeMask() {
+        beforeMaskCalled = true;
+        return "777";
+      }
+    });
+    textIm.setValue("123");
+    assert.strictEqual(beforeMaskCalled, true, "text setValue runs onBeforeMask");
+    assert.strictEqual(textIm.getValue(), "777", "text setValue applies onBeforeMask");
+  }
+);
+
 // Under the QUnit CLI the runner owns the start and the reporter. When run
 // directly with node, start here and derive the exit code from the results.
 if (!globalThis.QUnit) {

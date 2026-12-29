@@ -4,6 +4,39 @@ export default function (qunit, Inputmask) {
   const $ = Inputmask.dependencyLib;
   qunit.module("Simple masking");
 
+  for (const [name, options] of [
+    ["currency field", { alias: "currency" }],
+    ["text mask", { mask: "9{20}" }]
+  ]) {
+    qunit.test(
+      `writing to an unfocused ${name} leaves the start visible`,
+      function (assert) {
+        const input = document.createElement("input");
+        input.style.cssText = "width: 48px; font: 16px monospace";
+        document.getElementById("qunit-fixture").appendChild(input);
+        Inputmask(options).mask(input);
+
+        input.value = "12345678901234567890";
+        assert.ok(input.value.length >= 20, "the long value is displayed");
+        assert.strictEqual(input.scrollLeft, 0, "value assignment");
+
+        input.scrollLeft = 0;
+        input.inputmask.setValue("98765432109876543210");
+        assert.strictEqual(input.scrollLeft, 0, "setValue");
+
+        input.focus();
+        input.scrollLeft = 100;
+        assert.ok(input.scrollLeft > 0, "the focused field is scrolled");
+        input.inputmask.setSelection(0);
+        assert.strictEqual(
+          input.scrollLeft,
+          0,
+          "focused caret returns to the start"
+        );
+      }
+    );
+  }
+
   qunit.test(
     'inputmask("99-99-99", { clearMaskOnLostFocus: false}',
     function (assert) {

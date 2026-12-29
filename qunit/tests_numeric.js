@@ -1,4 +1,5 @@
 import { keys } from "../lib/core/keycode";
+import { mobile } from "../lib/dom/environment";
 
 export default function (qunit, Inputmask) {
   const $ = Inputmask.dependencyLib;
@@ -89,9 +90,9 @@ export default function (qunit, Inputmask) {
   });
   testFormat("Rs.1234", "Rs.1234", { prefix: "Rs." });
   testFormat("-Rs. 50.25", "-Rs. 50.25", { max: 10 });
-  testFormat("Rs. 5.00 p.a.", "Rs. 5 p.a.", { suffix: " p.a." });
+  testFormat("Rs. 5.00 p.a.", "Rs. 5.00 p.a.", { suffix: " p.a." });
   testFormat("25.12", "0.25.12", { prefix: "0." });
-  testFormat("0.25", "0.25", { prefix: "0." });
+  testFormat("0.25", "0.0.25", { prefix: "0." });
   testFormat("0.25", "0.0.25", { prefix: "0.", autoUnmask: true });
   testFormat("0.25", "0.0.25", {
     prefix: "0.",
@@ -445,7 +446,7 @@ export default function (qunit, Inputmask) {
     negationSymbol: { front: "", back: "−" }
   });
   testDigitsOnBlur(".", "0.000%", { suffix: "%" });
-  testDigitsOnBlur("5", ".5 p.a. 2", { suffix: " p.a. 2", placeholder: "" });
+  testDigitsOnBlur("5", "5.000 p.a. 2", { suffix: " p.a. 2", placeholder: "" });
   testDigitsOnBlur("5.२", "Rs. 5.२00", { prefix: "Rs. " });
   testDigitsOnBlur("-7", "-7%", {
     suffix: "%",
@@ -492,8 +493,8 @@ export default function (qunit, Inputmask) {
     enforceDigitsOnBlur: false,
     jitMasking: 3
   });
-  // jitMasking shows a zero, but not the prefix
-  testDigitsOnBlur("6", "06.000%", {
+  // jitMasking omits the prefix with groupSeparator without adding a leading zero
+  testDigitsOnBlur("6", "6.000%", {
     prefix: "$",
     suffix: "%",
     groupSeparator: ",",
@@ -507,8 +508,8 @@ export default function (qunit, Inputmask) {
     negationSymbol: { front: "", back: "~" },
     jitMasking: true
   });
-  // the mask takes no other dot than the one in the suffix
-  testDigitsOnBlur("6", "Rs. 6 p.a.", { prefix: "Rs. ", suffix: " p.a." });
+  // a dot in the suffix does not interfere with enforcing decimal digits
+  testDigitsOnBlur("6", "Rs. 6.000 p.a.", { prefix: "Rs. ", suffix: " p.a." });
 
   testAfterFocus(
     "numericInput - a minus in the suffix is not a sign",
@@ -3707,7 +3708,7 @@ export default function (qunit, Inputmask) {
       $.caret(testmask, 0);
       $("#testmask").SendKey("6");
     },
-    "$6123.45"
+    "$612345"
   );
 
   decimal2615Test(
@@ -3771,7 +3772,7 @@ export default function (qunit, Inputmask) {
       $("#testmask").SendKey("6");
       $("#testmask").SendKey("7");
     },
-    "$67123.45"
+    "$6712345"
   );
 
   decimal2615Test(
@@ -3783,7 +3784,7 @@ export default function (qunit, Inputmask) {
       $("#testmask").SendKey("6");
       $("#testmask").SendKey("7");
     },
-    "$ 67123.45"
+    "$ 6712345"
   );
 
   // ---- min/max bug reproductions ----
@@ -3996,16 +3997,15 @@ export default function (qunit, Inputmask) {
       type: "50",
       expected: "5-"
     },
-    // Expected "100" (not "99999") because an insertable groupSeparator of '-'
-    // is refused past the first thousands boundary: building "1-000" would be
-    // the exact ambiguous buffer the guard rejects, so typing stops at 999.
+    // Sign and groupSeparator are stored separately, so valid thousands up to
+    // max=99999 are accepted while 100000 is still rejected (#2846).
     {
       label:
         "numeric min=-200000 max=99999 groupSeparator='-' - Type '100000' must not bypass max via groupSeparator negation check",
       alias: "numeric",
       opts: { min: -200000, max: 99999, groupSeparator: "-", digits: 0 },
       type: "100000",
-      expected: "100"
+      expected: "10-000"
     },
     {
       label:
@@ -4857,7 +4857,7 @@ export default function (qunit, Inputmask) {
   );
 
   qunit.test(
-    "numeric + digit in the suffix - Backspace on the last digit keeps the value",
+    "numeric + digit in the suffix - initial value keeps the suffix digit out of the number",
     function (assert) {
       const done = assert.async(),
         $fixture = $("#qunit-fixture");
@@ -4868,10 +4868,11 @@ export default function (qunit, Inputmask) {
       testmask.focus();
       $("#testmask").trigger("click");
       setTimeout(function () {
-        $.caret(testmask, 3);
+        assert.equal(testmask.value, "-5 m2", "masked " + testmask.value);
+        $.caret(testmask, 2);
         $("#testmask").SendKey(keys.Backspace);
         setTimeout(function () {
-          assert.equal(testmask.value, "-5 m2", "Result " + testmask.value);
+          assert.equal(testmask.value, "", "Result " + testmask.value);
           done();
         }, 0);
       }, 0);
@@ -4966,7 +4967,7 @@ export default function (qunit, Inputmask) {
       testmask.focus();
       $("#testmask").trigger("click");
       setTimeout(function () {
-        assert.equal(testmask.value, "-52 m2", "masked " + testmask.value);
+        assert.equal(testmask.value, "-5 m2", "masked " + testmask.value);
         $.caret(testmask, 2);
         $("#testmask").SendKey(keys.Backspace);
         setTimeout(function () {
@@ -6319,6 +6320,2070 @@ export default function (qunit, Inputmask) {
 
       testmask.inputmask.setValue("-5");
       assert.equal(testmask.value, "-10", "Result " + testmask.value);
+    }
+  );
+
+  qunit.module("Numeric.Extensions - exact decimal model");
+
+  testAfterFocus(
+    "fractional step 0.1 avoids IEEE-754 float drift (0.1 + 0.1 + 0.1 === 0.3)",
+    { alias: "decimal", step: 0.1 },
+    function (input, assert) {
+      $(input).Type("0.1");
+      $(input).SendKey(keys.ArrowUp, keys.Control);
+      assert.strictEqual(input.value, "0.2");
+      $(input).SendKey(keys.ArrowUp, keys.Control);
+      assert.strictEqual(input.value, "0.3");
+      $(input).SendKey(keys.ArrowDown, keys.Control);
+      $(input).SendKey(keys.ArrowDown, keys.Control);
+      $(input).SendKey(keys.ArrowDown, keys.Control);
+      assert.strictEqual(input.value, "0");
+      $(input).SendKey(keys.ArrowDown, keys.Control);
+      assert.strictEqual(input.value, "-0.1");
+    }
+  );
+
+  testAfterFocus(
+    "open-ended decimal stepping 1.12 - 1 === 0.12 without float noise",
+    { alias: "decimal", prefix: "0.", autoUnmask: true },
+    function (input, assert) {
+      $(input).Type("1.12");
+      $(input).SendKey(keys.ArrowDown, keys.Control);
+      assert.strictEqual(input.value, "0.12");
+      assert.strictEqual(input.inputmask._valueGet(true), "0.0.12");
+    }
+  );
+
+  testAfterFocus(
+    "multiplier shortcut 1.15k === 1150 without float drift",
+    { alias: "decimal" },
+    function (input, assert) {
+      $(input).Type("1.15k");
+      assert.strictEqual(input.value, "1150");
+    }
+  );
+
+  testAfterFocus(
+    "stepping above Number.MAX_SAFE_INTEGER preserves exact integer digits (#2715)",
+    { alias: "integer", step: 1 },
+    function (input, assert) {
+      $(input).Type("9007199254740992");
+      $(input).SendKey(keys.ArrowUp, keys.Control);
+      assert.strictEqual(input.value, "9007199254740993");
+      $(input).SendKey(keys.ArrowUp, keys.Control);
+      assert.strictEqual(input.value, "9007199254740994");
+      $(input).SendKey(keys.ArrowDown, keys.Control);
+      assert.strictEqual(input.value, "9007199254740993");
+    }
+  );
+
+  qunit.test(
+    "min/max validation and clamping work exactly beyond Number.MAX_SAFE_INTEGER (#2715)",
+    function (assert) {
+      const opts = {
+        alias: "integer",
+        min: "9007199254740992",
+        max: "9007199254740995"
+      };
+      assert.true(Inputmask.isValid("9007199254740993", opts));
+      assert.false(Inputmask.isValid("9007199254740991", opts));
+      assert.false(Inputmask.isValid("9007199254740996", opts));
+      assert.strictEqual(
+        Inputmask.format("9007199254740999", opts),
+        "9007199254740995"
+      );
+      assert.strictEqual(
+        Inputmask.format("9007199254740990", opts),
+        "9007199254740992"
+      );
+    }
+  );
+
+  qunit.test(
+    "bignum precision preserved via .val(), setValue(), and format() rounding (#2715)",
+    function (assert) {
+      const $fixture = $("#qunit-fixture");
+      $fixture.append('<input type="text" id="testmask" />');
+      const testmask = document.getElementById("testmask");
+      const opts = {
+        alias: "numeric",
+        digits: 2,
+        groupSeparator: ",",
+        radixPoint: "."
+      };
+      Inputmask(opts).mask(testmask);
+      const huge = "99,999,999,999,999,999,999,999.00";
+      $(testmask).val(huge);
+      assert.strictEqual(testmask.value, huge, ".val() preserves bignum");
+      testmask.inputmask.setValue(huge);
+      assert.strictEqual(testmask.value, huge, "setValue() preserves bignum");
+      assert.strictEqual(
+        Inputmask.format("99999999999999999999999.996", opts),
+        "100,000,000,000,000,000,000,000.00",
+        "exact carry propagation when rounding bignums"
+      );
+    }
+  );
+
+  testAfterFocus(
+    "tiny fractional step stays in decimal notation without scientific notation",
+    { alias: "decimal", digits: 7, step: "0.0000002" },
+    function (input, assert) {
+      $(input).Type("0.0000001");
+      $(input).SendKey(keys.ArrowUp, keys.Control);
+      assert.strictEqual(input.value, "0.0000003");
+    }
+  );
+
+  qunit.test(
+    "numericInput: true respects caret position and selection on insert and delete",
+    function (assert) {
+      const im = Inputmask("currency", { numericInput: true });
+      im.input("123456");
+      assert.strictEqual(im.value, "1,234.56");
+
+      // Inserting at a mid-number caret inserts at the caret rather than appending.
+      im.setSelection(1, 1).input("9");
+      assert.strictEqual(im.value, "19,234.56");
+      assert.strictEqual(im.caret.begin, 2);
+
+      // Selecting all and pressing Delete clears the value rather than dropping 1 digit.
+      im.setSelection(0, im.value.length).delete("delete");
+      assert.strictEqual(im.value, "0.00");
+
+      // Partial selection replacement in numericInput mode.
+      im.input("123456");
+      assert.strictEqual(im.value, "1,234.56");
+      im.setSelection(2, 5).delete("backspace");
+      assert.strictEqual(im.value, "1.56");
+    }
+  );
+
+  qunit.test(
+    "validation hooks (preValidation, postValidation, onBeforeWrite) run on numeric fields",
+    function (assert) {
+      const hookLog = [];
+      const im = Inputmask("decimal", {
+        preValidation(buf, pos, char) {
+          hookLog.push("pre:" + char);
+          return char !== "4";
+        },
+        postValidation(buf, pos, char) {
+          hookLog.push("post:" + char);
+          return char !== "6";
+        }
+      });
+      im.input("1456");
+      assert.strictEqual(im.value, "15");
+      assert.strictEqual(im.unmaskedValue, "15");
+      assert.deepEqual(hookLog, [
+        "pre:1",
+        "post:1",
+        "pre:4",
+        "pre:5",
+        "post:5",
+        "pre:6",
+        "post:6"
+      ]);
+
+      const writes = [];
+      const imWrite = Inputmask("decimal", {
+        onBeforeWrite(e, buf) {
+          writes.push(buf.join(""));
+          if (buf.join("") === "99") {
+            return { refreshFromBuffer: true, buffer: ["5", "0"] };
+          }
+        }
+      });
+      imWrite.input("99");
+      assert.strictEqual(imWrite.value, "50");
+      assert.deepEqual(writes, ["9", "99"]);
+    }
+  );
+
+  qunit.test(
+    "explicit custom mask with decimal alias preserves decimal point on unmask",
+    function (assert) {
+      const opts = { alias: "decimal", mask: "9{1,3}[.99]" };
+      const im = Inputmask(opts);
+      im.input("12.34");
+      assert.strictEqual(im.value, "12.34");
+      assert.strictEqual(im.unmaskedValue, "12.34");
+      assert.strictEqual(Inputmask.unmask("12.34", opts), "12.34");
+      assert.strictEqual(
+        Inputmask.unmask("12.34", { ...opts, unmaskAsNumber: true }),
+        12.34
+      );
+      assert.strictEqual(Inputmask.format("12.34", opts), "12.34");
+      assert.true(Inputmask.isValid("12.34", opts));
+    }
+  );
+
+  qunit.test(
+    "negation symbols colliding with affixes never flip positive values negative",
+    function (assert) {
+      const parenUsd = {
+        alias: "decimal",
+        digits: 2,
+        negationSymbol: { front: "(", back: ")" },
+        suffix: " (USD)"
+      };
+      assert.strictEqual(Inputmask.format("5.00", parenUsd), "5.00 (USD)");
+      assert.strictEqual(
+        Inputmask(parenUsd).setValue("5.00 (USD)").value,
+        "5.00 (USD)"
+      );
+      assert.true(Inputmask.isValid("5.00 (USD)", parenUsd));
+      assert.strictEqual(Inputmask.format("-5.00", parenUsd), "(5.00 (USD))");
+      assert.strictEqual(
+        Inputmask(parenUsd).setValue("(5.00 (USD))").value,
+        "(5.00 (USD))"
+      );
+      assert.true(Inputmask.isValid("(5.00 (USD))", parenUsd));
+
+      const dashPrefix = { alias: "decimal", digits: 2, prefix: "-USD " };
+      assert.strictEqual(Inputmask.format("5.00", dashPrefix), "-USD 5.00");
+      assert.strictEqual(
+        Inputmask(dashPrefix).setValue("-USD 5.00").value,
+        "-USD 5.00"
+      );
+      assert.true(Inputmask.isValid("-USD 5.00", dashPrefix));
+      assert.strictEqual(Inputmask.format("-5.00", dashPrefix), "--USD 5.00");
+      assert.true(Inputmask.isValid("--USD 5.00", dashPrefix));
+
+      const pureDash = { alias: "decimal", digits: 2, prefix: "-" };
+      assert.strictEqual(Inputmask.format("5", pureDash), "-5");
+      assert.strictEqual(Inputmask.format("-5", pureDash), "--5");
+      assert.strictEqual(Inputmask(pureDash).setValue("-5").value, "--5");
+      assert.strictEqual(Inputmask(pureDash).setValue("--5").value, "--5");
+      assert.strictEqual(Inputmask.unmask("-5", pureDash), "5");
+      assert.true(Inputmask.isValid("-5", pureDash));
+      assert.true(Inputmask.isValid("--5", pureDash));
+
+      // Plain numbers set on numeric-looking prefixes (-, 0., 1) and jitMasking
+      // with suffixes must not strip leading sign/digits as prefix.
+      function checkUnmasked(opts, value, expected) {
+        assert.strictEqual(
+          Inputmask(opts).setValue(value).unmaskedValue,
+          expected,
+          `setValue(${value}) with ${JSON.stringify(opts)}`
+        );
+      }
+
+      const negationSymbol = { front: "(", back: ")" };
+      checkUnmasked(
+        { alias: "decimal", prefix: "-", negationSymbol },
+        "-0.25",
+        "(0.25)"
+      );
+      checkUnmasked({ alias: "currency", prefix: "-" }, "-5.2", "-5.20");
+      checkUnmasked(
+        {
+          alias: "currency",
+          prefix: "-",
+          groupSeparator: "",
+          suffix: ",-",
+          jitMasking: true
+        },
+        "-0.25",
+        "-0.25"
+      );
+      checkUnmasked(
+        { alias: "decimal", prefix: "-", jitMasking: true, min: -5000 },
+        "-5.2",
+        "-5.2"
+      );
+      checkUnmasked(
+        { alias: "numeric", prefix: "0.", suffix: " 1/2", jitMasking: true },
+        "0.5",
+        "0.5"
+      );
+      checkUnmasked(
+        {
+          alias: "numeric",
+          prefix: "-",
+          suffix: " p.a.",
+          jitMasking: true,
+          negationSymbol
+        },
+        "-5.2",
+        "(5.2)"
+      );
+      checkUnmasked(
+        {
+          alias: "currency",
+          prefix: "0.",
+          groupSeparator: "",
+          suffix: " %",
+          jitMasking: true,
+          negationSymbol
+        },
+        "0.5",
+        "0.50"
+      );
+      checkUnmasked(
+        { alias: "decimal", prefix: "0.", suffix: "%", jitMasking: true },
+        "-0.25",
+        "-0.25"
+      );
+      checkUnmasked(
+        {
+          alias: "decimal",
+          prefix: "-",
+          suffix: " m2",
+          jitMasking: true,
+          negationSymbol
+        },
+        "-5.2",
+        "(5.2)"
+      );
+      checkUnmasked({ alias: "decimal", prefix: "1" }, "12", "12");
+    }
+  );
+
+  qunit.test(
+    "range digits '2,4' pads to minDigits and percentage clamps negative values to 0 %",
+    function (assert) {
+      const rangeOpts = { alias: "decimal", digits: "2,4" };
+      assert.strictEqual(Inputmask.format("25", rangeOpts), "25.00");
+      assert.strictEqual(Inputmask(rangeOpts).setValue("25").value, "25.00");
+      assert.strictEqual(Inputmask.format("25.123", rangeOpts), "25.123");
+      assert.true(Inputmask.isValid("25.00", rangeOpts));
+      assert.true(Inputmask.isValid("25.1234", rangeOpts));
+
+      const pctOpts = { alias: "percentage" };
+      assert.strictEqual(Inputmask.format("-5", pctOpts), "0 %");
+      assert.strictEqual(Inputmask(pctOpts).setValue("-5").value, "0 %");
+    }
+  );
+
+  qunit.test(
+    "stored values with affix hyphen/digit, -. blur, huge currency step, ambiguous 0. paste, and typing after suffix",
+    function (assert) {
+      // 1. prefix "INV-", stored "INV-25" must not negate
+      const invOpts = { alias: "decimal", prefix: "INV-" };
+      assert.strictEqual(Inputmask(invOpts).setValue("INV-25").value, "INV-25");
+      assert.strictEqual(
+        Inputmask({ ...invOpts, jitMasking: true }).setValue("INV-25").value,
+        "INV-25"
+      );
+      assert.strictEqual(Inputmask.format("INV-25", invOpts), "INV-25");
+
+      // 2. suffix " m2", stored "25 m2" must not absorb the "2"
+      const m2Opts = { alias: "decimal", suffix: " m2" };
+      assert.strictEqual(Inputmask(m2Opts).setValue("25 m2").value, "25 m2");
+      assert.strictEqual(Inputmask(m2Opts).setValue("25 m2").unmaskedValue, "25");
+      assert.strictEqual(Inputmask.format("25 m2", m2Opts), "25 m2");
+
+      // 3. "-." typed in empty placeholder:"" Number field clears on blur
+      const $fixture = $("#qunit-fixture");
+      $fixture.append('<input type="text" id="testmask" />');
+      const testmask = document.getElementById("testmask");
+      Inputmask("decimal", { placeholder: "", autoUnmask: true }).mask(testmask);
+      testmask.focus();
+      $(testmask).Type("-.");
+      testmask.blur();
+      assert.strictEqual(testmask.value, "");
+      assert.strictEqual(testmask.inputmask.unmaskedvalue(), "");
+
+      // 4. Ctrl+ArrowDown on -999,999,999,999,999.00 steps without throwing
+      $fixture.append('<input type="text" id="testmask2" />');
+      const curr = document.getElementById("testmask2");
+      Inputmask("currency").mask(curr);
+      curr.inputmask.setValue("-999,999,999,999,999.00");
+      curr.focus();
+      $(curr).SendKey(keys.ArrowDown, keys.Control);
+      assert.strictEqual(curr.value, "-1,000,000,000,000,000.00");
+
+      // 5. "0.25" pasted with prefix "0.", mandatory decimals, autoUnmask: true
+      const pasteOpts = {
+        alias: "decimal",
+        prefix: "0.",
+        digits: 2,
+        digitsOptional: false,
+        autoUnmask: true
+      };
+      const imPaste = Inputmask(pasteOpts);
+      imPaste.paste("0.25");
+      assert.strictEqual(imPaste.value, "0.0.25");
+      assert.strictEqual(imPaste.unmaskedValue, "0.25");
+      imPaste.setValue("").paste("0.0.25");
+      assert.strictEqual(imPaste.value, "0.0.25");
+      assert.strictEqual(imPaste.unmaskedValue, "0.25");
+
+      // 6. Typing "25" after suffix " m2" keeps both digits
+      const imSuffix = Inputmask(m2Opts);
+      imSuffix.setSelection(imSuffix.value.length, imSuffix.value.length).input("25");
+      assert.strictEqual(imSuffix.value, "25 m2");
+      assert.strictEqual(imSuffix.unmaskedValue, "25");
+    }
+  );
+
+  qunit.test(
+    "write contract: format/setValue take a value, unmask/isValid take display text, and input.value matches what you read",
+    function (assert) {
+      const dash = { alias: "decimal", prefix: "-", radixPoint: "," };
+      const dotPrefix = { alias: "decimal", prefix: "0." };
+
+      // format() and setValue() read plain numbers literally, and non-plain text as display
+      assert.strictEqual(Inputmask.format("-5,2", dash), "--5,2");
+      assert.strictEqual(Inputmask(dash).setValue("-5,2").value, "--5,2");
+      assert.strictEqual(Inputmask(dash).setValue("-5,2").unmaskedValue, "-5,2");
+      assert.strictEqual(Inputmask(dotPrefix).setValue("0.25").value, "0.0.25");
+      assert.strictEqual(
+        Inputmask({ alias: "currency", prefix: "$ " }).setValue("$5.20").value,
+        "$ 5.20"
+      );
+      assert.strictEqual(
+        Inputmask({
+          alias: "numeric",
+          prefix: "Rs. ",
+          inputType: "number"
+        }).setValue("Rs. 5.23").value,
+        "Rs. 5.23"
+      );
+
+      // unmask() and isValid() always take display text
+      assert.strictEqual(Inputmask.unmask("-5,2", dash), "5,2");
+      assert.strictEqual(Inputmask.unmask("--5,2", dash), "-5,2");
+      assert.true(Inputmask.isValid("-5,2", dash));
+      assert.strictEqual(
+        Inputmask(dash).setValue(Inputmask.unmask("-5,2", dash)).value,
+        "-5,2"
+      );
+
+      // input.value = ... and initial value match what you read:
+      // display text without autoUnmask/inputType:"number", value with them
+      const $fixture = $("#qunit-fixture");
+      $fixture.append('<input type="text" id="testmask" value="-5,2" />');
+      const el = document.getElementById("testmask");
+      Inputmask(dash).mask(el);
+      assert.strictEqual(el.value, "-5,2");
+      assert.strictEqual(el.inputmask.unmaskedvalue(), "5,2");
+
+      // Assigning the text the field already shows changes nothing
+      el.value = el.value;
+      assert.strictEqual(el.value, "-5,2");
+      assert.strictEqual(el.inputmask.unmaskedvalue(), "5,2");
+
+      // setValue() still reads plain "-5,2" as a negative value
+      el.inputmask.setValue("-5,2");
+      assert.strictEqual(el.value, "--5,2");
+      assert.strictEqual(el.inputmask.unmaskedvalue(), "-5,2");
+
+      // Assigning input.value = "-5,2" reads display text (+5.2) when autoUnmask is off
+      el.value = "-5,2";
+      assert.strictEqual(el.value, "-5,2");
+      assert.strictEqual(el.inputmask.unmaskedvalue(), "5,2");
+
+      // prefix "0.": input.value = "0.25" reads display (25), setValue("0.25") reads value (0.25)
+      $fixture.append('<input type="text" id="testmask2" />');
+      const elDot = document.getElementById("testmask2");
+      Inputmask(dotPrefix).mask(elDot);
+      elDot.value = "0.25";
+      assert.strictEqual(elDot.value, "0.25");
+      assert.strictEqual(elDot.inputmask.unmaskedvalue(), "25");
+      elDot.inputmask.setValue("0.25");
+      assert.strictEqual(elDot.value, "0.0.25");
+      assert.strictEqual(elDot.inputmask.unmaskedvalue(), "0.25");
+
+      // With autoUnmask: true, input.value = "-5,2" reads a negative value, even when display is "-5,2"
+      $fixture.append('<input type="text" id="testmask3" value="-5,2" />');
+      const elAuto = document.getElementById("testmask3");
+      Inputmask({ ...dash, autoUnmask: true }).mask(elAuto);
+      assert.strictEqual(elAuto.value, "-5,2");
+      assert.strictEqual(elAuto.inputmask._valueGet(true), "--5,2");
+      elAuto.inputmask.setValue("5,2");
+      assert.strictEqual(elAuto.inputmask._valueGet(true), "-5,2");
+      elAuto.value = "-5,2";
+      assert.strictEqual(elAuto.value, "-5,2");
+      assert.strictEqual(elAuto.inputmask._valueGet(true), "--5,2");
+
+      // With inputType: "number" and autoUnmask: false, assigning already-shown display is a no-op
+      $fixture.append('<input type="text" id="testmask4" />');
+      const elNum = document.getElementById("testmask4");
+      Inputmask({
+        alias: "decimal",
+        prefix: "-",
+        inputType: "number"
+      }).mask(elNum);
+      elNum.inputmask.setValue("5.2");
+      assert.strictEqual(elNum.value, "-5.2");
+      elNum.value = elNum.value;
+      assert.strictEqual(elNum.value, "-5.2");
+      assert.strictEqual(elNum.inputmask.unmaskedvalue(), "5.2");
+
+      // Incomplete wrapper (prefix without suffix under jitMasking) is not unwrapped
+      $fixture.append('<input type="text" id="testmask5" value="-5.2" />');
+      const elJit = document.getElementById("testmask5");
+      Inputmask({
+        alias: "decimal",
+        prefix: "-",
+        suffix: " m2",
+        jitMasking: true
+      }).mask(elJit);
+      assert.strictEqual(elJit.value, "--5.2 m2");
+      assert.strictEqual(elJit.inputmask.unmaskedvalue(), "-5.2");
+      elJit.value = "-5.2 m2";
+      assert.strictEqual(elJit.value, "-5.2 m2");
+      assert.strictEqual(elJit.inputmask.unmaskedvalue(), "5.2");
+    }
+  );
+
+  qunit.test(
+    "own mask 99.99, escaped affixes, unmask clamping, empty format, maskset facade, digits:1 trailing zero, and negative min typing",
+    function (assert) {
+      // 1. Own mask "99.99" preserves full value instead of dancing to "00.12"
+      const own = { alias: "decimal", mask: "99.99" };
+      assert.strictEqual(Inputmask(own).setValue("12.34").value, "12.34");
+      assert.strictEqual(
+        Inputmask(own).setValue("12.34").unmaskedValue,
+        "12.34"
+      );
+      assert.strictEqual(Inputmask.format("12.34", own), "12.34");
+      assert.strictEqual(Inputmask.unmask("12.34", own), "12.34");
+
+      // 2. Escaped characters in prefix / suffix are unescaped via opts.escapeChar
+      assert.strictEqual(
+        Inputmask.format("12.5", { alias: "decimal", prefix: "\\$" }),
+        "$12.5"
+      );
+      assert.strictEqual(
+        Inputmask({ alias: "decimal", prefix: "\\$" }).setValue("12.5").value,
+        "$12.5"
+      );
+      assert.strictEqual(
+        Inputmask.format("12.5", { alias: "decimal", suffix: " \\%" }),
+        "12.5 %"
+      );
+
+      // 3. unmask() clamps to configured bounds (matching upstream / comind.7)
+      assert.strictEqual(
+        Inputmask.unmask("150 %", { alias: "percentage" }),
+        "100"
+      );
+      assert.strictEqual(
+        Inputmask.unmask("-5 %", { alias: "percentage" }),
+        "0"
+      );
+
+      // 4. format("") renders empty mask template (e.g. "$0.00" for currency with prefix "$")
+      assert.strictEqual(
+        Inputmask.format("", { alias: "currency", prefix: "$" }),
+        "$0.00"
+      );
+      assert.strictEqual(
+        Inputmask.format("", {
+          alias: "currency",
+          prefix: "$",
+          jitMasking: true
+        }),
+        ""
+      );
+
+      // 5. inputmask.maskset compat facade exposes validPositions/maskLength without throwing
+      const $fixture = $("#qunit-fixture");
+      $fixture.append('<input type="text" id="testmask" />');
+      const el = document.getElementById("testmask");
+      Inputmask("currency", { prefix: "$" }).mask(el);
+      el.inputmask.setValue("12.34");
+      assert.ok(el.inputmask.maskset, "maskset exists on engine-backed input");
+      assert.strictEqual(el.inputmask.maskset.maskLength, 6);
+      assert.ok(Array.isArray(el.inputmask.maskset.validPositions));
+      assert.strictEqual(el.inputmask.maskset.p, 0);
+
+      // 6. Trailing zeroes beyond maxDigits are trimmed so formatted output passes isValid
+      const d1 = { alias: "numeric", digits: 1, digitsOptional: true };
+      const formattedD1 = Inputmask.format("5.50", d1);
+      assert.strictEqual(formattedD1, "5.5");
+      assert.true(Inputmask.isValid(formattedD1, d1));
+
+      // 7. Negative min allows typing "-" even when allowMinus defaults to false (e.g. percentage)
+      const pctNeg = { alias: "percentage", min: -50 };
+      const imPctSet = Inputmask(pctNeg).setValue("-5");
+      assert.strictEqual(imPctSet.value, "-5 %");
+      const imPctType = Inputmask(pctNeg).input("-5");
+      assert.strictEqual(imPctType.value, "-5 %");
+      assert.strictEqual(imPctType.unmaskedValue, "-5");
+
+      // 8. Negative max on percentage overrides default min:0 for both setValue and typing
+      const pctMaxNeg = { alias: "percentage", max: -5 };
+      assert.strictEqual(Inputmask(pctMaxNeg).setValue("-10").value, "-10 %");
+      assert.strictEqual(Inputmask(pctMaxNeg).input("-10").value, "-10 %");
+
+      // 9. Empty field with nullable: false returns 0 for unmaskAsNumber and template for string
+      assert.strictEqual(
+        Inputmask({
+          alias: "currency",
+          nullable: false,
+          unmaskAsNumber: true
+        }).unmaskedvalue(),
+        0
+      );
+      assert.strictEqual(
+        Inputmask({
+          alias: "currency",
+          nullable: false,
+          unmaskAsNumber: false
+        }).unmaskedvalue(),
+        "0.00"
+      );
+
+      // 10. Fixed-length own masks on numeric aliases don't pad trailing zeros or drop decimals
+      const mask5 = { alias: "numeric", mask: "99999" };
+      $fixture.append('<input type="text" id="testmask5" />');
+      const el5 = document.getElementById("testmask5");
+      Inputmask(mask5).mask(el5);
+      el5.focus();
+      $(el5).Type("12");
+      el5.blur();
+      assert.strictEqual(el5.value, "12");
+      assert.strictEqual(el5.inputmask.unmaskedvalue(), "12");
+
+      $fixture.append('<input type="text" id="testmask5b" value="12" />');
+      const el5b = document.getElementById("testmask5b");
+      Inputmask(mask5).mask(el5b);
+      el5b.focus();
+      el5b.blur();
+      assert.strictEqual(el5b.value, "12");
+      assert.strictEqual(el5b.inputmask.unmaskedvalue(), "12");
+
+      const mask32 = { alias: "decimal", mask: "999.99" };
+      $fixture.append('<input type="text" id="testmask32" value="12.34" />');
+      const el32 = document.getElementById("testmask32");
+      Inputmask(mask32).mask(el32);
+      el32.focus();
+      el32.blur();
+      assert.strictEqual(el32.value, "12.34");
+      assert.strictEqual(el32.inputmask.unmaskedvalue(), "12.34");
+      assert.strictEqual(Inputmask(mask32).input("12.34").value, "12.34");
+      assert.strictEqual(Inputmask(mask32).input("123.45").value, "123.45");
+      assert.strictEqual(Inputmask(mask32).input("1234").value, "123");
+      assert.false(Inputmask.isValid("1234.56", mask32));
+      assert.true(Inputmask.isValid("12.34", mask32));
+
+      // Non-numeric structural custom mask falls back cleanly without "0" placeholders
+      const hyphenMask = Inputmask({ alias: "numeric", mask: "999-99" }).input(
+        "12"
+      );
+      assert.strictEqual(hyphenMask.value, "12-");
+      assert.strictEqual(hyphenMask.unmaskedValue, "12");
+
+      // 11. Numpad keys (location === 3) are not mistaken for shortcuts
+      $fixture.append('<input type="text" id="testpad" />');
+      const elPad = document.getElementById("testpad");
+      Inputmask("currency", { prefix: "$" }).mask(elPad);
+      elPad.focus();
+      for (const ch of ["-", "1", "2", ".", "5"]) {
+        const kd = new KeyboardEvent("keydown", {
+          bubbles: true,
+          cancelable: true,
+          key: ch,
+          location: 3
+        });
+        elPad.dispatchEvent(kd);
+        if (!kd.defaultPrevented) {
+          elPad.dispatchEvent(
+            new KeyboardEvent("keypress", {
+              bubbles: true,
+              cancelable: true,
+              key: ch,
+              location: 3
+            })
+          );
+        }
+      }
+      assert.strictEqual(elPad.value, "-$12.50");
+    }
+  );
+
+  qunit.test(
+    "explicit masks in numeric aliases: repeat, definitions, braces, and #447 completeness",
+    function (assert) {
+      const fixture = document.getElementById("qunit-fixture");
+      const firstDigit = { x: { validator: "[1-3]" } };
+
+      function mount(opts, source, input) {
+        const el = document.createElement("input");
+        el.type = "text";
+        if (source === "stored") el.value = input;
+        fixture.appendChild(el);
+        Inputmask(opts).mask(el);
+        if (source === "assigned") el.value = input;
+        return el;
+      }
+
+      function runCase(
+        opts,
+        input,
+        expectedBySource,
+        expectedComplete,
+        expectedUnmasked
+      ) {
+        for (const source of ["typed", "stored", "assigned"]) {
+          const el = mount(opts, source, input),
+            label = `${opts.mask} (${source} ${input})`;
+          if (source === "typed") {
+            el.focus();
+            $(el).Type(input);
+          }
+          if (
+            expectedComplete !== undefined &&
+            (source !== "stored" || !opts.clearIncomplete)
+          ) {
+            assert.strictEqual(
+              el.inputmask.isComplete(),
+              expectedComplete,
+              `${label} isComplete before blur`
+            );
+          }
+          if (source !== "typed") el.focus();
+          el.blur();
+
+          const expected =
+            typeof expectedBySource === "string"
+              ? expectedBySource
+              : expectedBySource[source];
+          assert.strictEqual(el.value, expected, `${label} display`);
+          assert.strictEqual(
+            el.inputmask.unmaskedvalue(),
+            expectedUnmasked ?? expected,
+            `${label} unmasked`
+          );
+          if (expectedComplete !== undefined && expected !== "") {
+            assert.strictEqual(
+              el.inputmask.isComplete(),
+              expectedComplete,
+              `${label} isComplete after blur`
+            );
+          }
+        }
+      }
+
+      // 1. Standard mask fallback when repeat is set or non-9 definitions are present
+      runCase({ alias: "numeric", mask: "9", repeat: 5 }, "12345", "12345");
+      runCase({ alias: "numeric", mask: "#99" }, "F12", "F12");
+      runCase({ alias: "numeric", mask: "&99" }, "C12", "C12");
+      runCase({ alias: "numeric", mask: "A999" }, "B12", "B12");
+      runCase(
+        { alias: "numeric", mask: "x99", definitions: firstDigit },
+        "312",
+        "312"
+      );
+
+      // 2. Brace quantifiers 9{n} and 9{m,n} handled by semantic numeric engine
+      runCase({ alias: "numeric", mask: "9{3}[.99]" }, "12.3", "12.3");
+      runCase({ alias: "numeric", mask: "9{1,5}", max: 500 }, "700", {
+        stored: "500",
+        assigned: "500",
+        typed: "70"
+      });
+      runCase(
+        {
+          alias: "numeric",
+          mask: "9{1,5}",
+          max: 500,
+          setMinMaxOnOverflow: true
+        },
+        "700",
+        "500"
+      );
+      runCase({ alias: "numeric", mask: "9{1,5}" }, "-5", "5");
+      runCase(
+        { alias: "numeric", mask: "9{1,5}", allowMinus: true },
+        "-5",
+        "-5"
+      );
+      runCase({ alias: "numeric", mask: "99999" }, "-5", "5");
+      runCase(
+        { alias: "numeric", mask: "99999", allowMinus: true },
+        "-5",
+        "-5"
+      );
+
+      // 3. Grouped/optional whole digits with decimals, literal prefix dot, and standard-engine suffix
+      runCase({ alias: "numeric", mask: "9,999.99" }, "12.34", "12.34");
+      runCase({ alias: "numeric", mask: "9[99].99" }, "12.34", "12.34");
+      runCase(
+        { alias: "numeric", mask: "Rs. 9,999" },
+        "1234",
+        "Rs. 1,234",
+        undefined,
+        "1234"
+      );
+      runCase(
+        { alias: "numeric", mask: "9,999 kg" },
+        "12",
+        "1,2 kg",
+        undefined,
+        "12"
+      );
+
+      // Delete before the 1 in 1,234.56 keeps the decimal point (typed, stored, assigned)
+      for (const source of ["typed", "stored", "assigned"]) {
+        const el = mount(
+          { alias: "numeric", mask: "9,999.99" },
+          source,
+          "1,234.56"
+        );
+        el.focus();
+        if (source === "typed") $(el).Type("1234.56");
+        assert.strictEqual(
+          el.value,
+          "1,234.56",
+          `9,999.99 (${source}) initial 1,234.56`
+        );
+        $.caret(el, 0);
+        $(el).SendKey(keys.Delete);
+        el.blur();
+        assert.strictEqual(
+          el.value,
+          "234.56",
+          `9,999.99 (${source}) after Delete before 1`
+        );
+        assert.strictEqual(
+          el.inputmask.unmaskedvalue(),
+          "234.56",
+          `9,999.99 (${source}) unmasked after Delete before 1`
+        );
+      }
+
+      // 4. Standard-engine fallback completeness (#447) with clearIncomplete
+      runCase(
+        { alias: "numeric", mask: "9", repeat: 10, clearIncomplete: true },
+        "123",
+        "123",
+        true
+      );
+      runCase(
+        { alias: "numeric", mask: "[999]", clearIncomplete: true },
+        "12",
+        "12",
+        true
+      );
+      runCase(
+        { alias: "numeric", mask: "9[99]", clearIncomplete: true },
+        "12",
+        "12",
+        true
+      );
+      runCase(
+        { alias: "numeric", mask: "99|999", clearIncomplete: true },
+        "123",
+        "123",
+        true
+      );
+      runCase(
+        {
+          alias: "numeric",
+          mask: "x99",
+          definitions: firstDigit,
+          clearIncomplete: true
+        },
+        "31",
+        "31",
+        true
+      );
+      runCase(
+        { alias: "numeric", mask: "A99", clearIncomplete: true },
+        "B1",
+        "",
+        false
+      );
+      runCase(
+        { alias: "numeric", mask: "A99", clearIncomplete: true },
+        "B12",
+        "B12",
+        true
+      );
+
+      // 5. Explicit masks whose suffix contains a digit do not absorb the suffix digit
+      for (const [opts, raw, formatted] of [
+        [{ alias: "numeric", mask: "9,999 m2" }, "10", "1,0 m2"],
+        [{ alias: "numeric", mask: "9,999 m2" }, "1234", "1,234 m2"],
+        [{ alias: "numeric", mask: "99,999 m2" }, "5", "5, m2"],
+        [
+          { alias: "numeric", mask: "$ 9.999 m2", radixPoint: "," },
+          "10",
+          "$ 1.0 m2"
+        ],
+        [{ alias: "numeric", mask: "9[99] m2" }, "12", "12 m2"]
+      ]) {
+        const fmt = Inputmask.format(raw, opts);
+        assert.strictEqual(fmt, formatted, `${opts.mask} format(${raw})`);
+        assert.strictEqual(
+          Inputmask.unmask(fmt, opts),
+          raw,
+          `${opts.mask} unmask(format(${raw}))`
+        );
+        assert.strictEqual(
+          Inputmask.isValid(fmt, opts),
+          true,
+          `${opts.mask} isValid(${fmt})`
+        );
+
+        for (const source of ["stored", "assigned"]) {
+          const el = mount(opts, source, formatted);
+          el.focus();
+          el.blur();
+          assert.strictEqual(
+            el.value,
+            formatted,
+            `${opts.mask} (${source} ${formatted}) display`
+          );
+          assert.strictEqual(
+            el.inputmask.unmaskedvalue(),
+            raw,
+            `${opts.mask} (${source} ${formatted}) unmasked`
+          );
+        }
+      }
+      runCase(
+        { alias: "numeric", mask: "9,999 m2" },
+        "1234",
+        "1,234 m2",
+        undefined,
+        "1234"
+      );
+      runCase(
+        { alias: "numeric", mask: "9[99] m2" },
+        "12",
+        "12 m2",
+        undefined,
+        "12"
+      );
+
+      // 6. Explicit masks preserve leading zeros unless stripLeadingZeroes: true
+      //    (explicit masks with numericInput: true and fields without an explicit mask keep stripping)
+      runCase({ alias: "numeric", mask: "99999" }, "00123", "00123");
+      runCase({ alias: "numeric", mask: "99999" }, "00000", "00000");
+      runCase({ alias: "numeric", mask: "9{1,5}" }, "00123", "00123");
+      runCase({ alias: "numeric", mask: "999.99" }, "001.23", "001.23");
+      runCase(
+        { alias: "numeric", mask: "9[99] m2" },
+        "012",
+        "012 m2",
+        undefined,
+        "012"
+      );
+      assert.strictEqual(
+        Inputmask.format("00123", { alias: "numeric", mask: "99999" }),
+        "00123",
+        "99999 format('00123') keeps leading zeros"
+      );
+      assert.strictEqual(
+        Inputmask.unmask("00123", { alias: "numeric", mask: "99999" }),
+        "00123",
+        "99999 unmask('00123') keeps leading zeros"
+      );
+      assert.strictEqual(
+        Inputmask.isValid("00123", { alias: "numeric", mask: "99999" }),
+        true,
+        "99999 isValid('00123')"
+      );
+      runCase(
+        { alias: "numeric", mask: "99999", stripLeadingZeroes: true },
+        "00123",
+        "123"
+      );
+      runCase(
+        { alias: "numeric", mask: "999.99", stripLeadingZeroes: true },
+        "001.23",
+        "1.23"
+      );
+      runCase(
+        { alias: "numeric", mask: "99999", numericInput: true },
+        "00123",
+        "123"
+      );
+      {
+        const el = mount({
+          alias: "numeric",
+          mask: "999.99",
+          numericInput: true
+        });
+        el.focus();
+        $(el).Type("00123");
+        el.blur();
+        assert.strictEqual(
+          el.value,
+          "1.23",
+          "999.99 numericInput: true still strips leading zeros"
+        );
+      }
+      runCase({ alias: "numeric" }, "00123", "123");
+      runCase({ alias: "integer" }, "00123", "123");
+    }
+  );
+
+  qunit.test(
+    "Japanese desktop IME composition and pre-focus fallback input (#2662)",
+    function (assert) {
+      const fixture = document.getElementById("qunit-fixture"),
+        nativeValueDesc = Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value"
+        );
+
+      function nativeEdit(el, inputType, data) {
+        const cur = nativeValueDesc.get.call(el),
+          start = el.selectionStart ?? cur.length,
+          end = el.selectionEnd ?? start,
+          from =
+            inputType === "deleteContentBackward" && start === end
+              ? Math.max(0, start - 1)
+              : start,
+          text = data ?? "",
+          caret = from + text.length;
+        nativeValueDesc.set.call(
+          el,
+          cur.slice(0, from) + text + cur.slice(end)
+        );
+        el.setSelectionRange(caret, caret);
+
+        const evt = new InputEvent("input", {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          inputType,
+          data
+        });
+        if (evt.inputType !== inputType) {
+          Object.defineProperty(evt, "inputType", { value: inputType });
+        }
+        if (data !== undefined && evt.data !== data) {
+          Object.defineProperty(evt, "data", { value: data });
+        }
+        el.dispatchEvent(evt);
+      }
+
+      function dispatchKey(el, type, key) {
+        el.dispatchEvent(
+          new KeyboardEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            key
+          })
+        );
+      }
+
+      function mountFocused(opts, runFocusNow = true) {
+        const el = document.createElement("input");
+        el.type = "text";
+        fixture.appendChild(el);
+        Inputmask(opts).mask(el);
+        el.focus();
+        if (runFocusNow) {
+          // Trigger focus initialization immediately as when focus has settled
+          const { value, caret } = el.inputmask.engine.onFocus();
+          el.inputmask._valueSet(value, true);
+          el.setSelectionRange(caret, caret);
+        }
+        return el;
+      }
+
+      function typeDesktopIme(el, chars, keyName, commitPerChar) {
+        for (const ch of chars) {
+          dispatchKey(el, "keydown", keyName);
+          if (ch === "<") {
+            nativeEdit(el, "deleteContentBackward", null);
+          } else {
+            nativeEdit(el, "insertCompositionText", ch);
+            if (commitPerChar) nativeEdit(el, "insertText", ch);
+          }
+          dispatchKey(el, "keyup", keyName);
+        }
+      }
+
+      // 1. Desktop Japanese IME: keydown Unidentified/Process + insertCompositionText + duplicate insertText
+      //    (the #2662 workaround is desktop-only by design; skip on mobile devices)
+      if (!mobile) {
+        for (const keyName of ["Unidentified", "Process"]) {
+          for (const [opts, chars, expectedVal, expectedUnmasked] of [
+            [{ alias: "currency" }, "1234", "1,234.00", "1234.00"],
+            [
+              { alias: "currency", prefix: "$ " },
+              "-12.5",
+              "-$ 12.50",
+              "-12.50"
+            ],
+            [{ alias: "currency", numericInput: true }, "1234", "12.34", "12.34"],
+            [
+              {
+                alias: "numeric",
+                digits: 2,
+                groupSeparator: ".",
+                radixPoint: ","
+              },
+              "0.05",
+              "0,05",
+              "0,05"
+            ],
+            [
+              { alias: "numeric", groupSeparator: ",", suffix: " kg" },
+              "1234<",
+              "123 kg",
+              "123"
+            ]
+          ]) {
+            const el = mountFocused(opts);
+            typeDesktopIme(el, chars, keyName, true);
+            assert.strictEqual(
+              el.inputmask._valueGet(true),
+              expectedVal,
+              `${keyName} committed ${JSON.stringify(opts)} "${chars}" display`
+            );
+            assert.strictEqual(
+              el.inputmask.unmaskedvalue(),
+              expectedUnmasked,
+              `${keyName} committed ${JSON.stringify(opts)} "${chars}" unmasked`
+            );
+          }
+        }
+      }
+
+      // 2. Open composition: inputFallBackEvent rewrites oldVal first even when
+      //    the masked output equals nativeVal, ending Chrome's open composition
+      {
+        const el = mountFocused({ alias: "currency" });
+        const writes = [];
+        const origValueSet = el.inputmask._valueSet;
+        el.inputmask._valueSet = function (v, overrule) {
+          writes.push(v);
+          return origValueSet.call(this, v, overrule);
+        };
+        typeDesktopIme(el, "1234", "Unidentified", false);
+        assert.strictEqual(
+          el.inputmask._valueGet(true),
+          "1,234.00",
+          "open composition currency 1234 display"
+        );
+        // On digit "2", nativeVal is already "12.00" (matching final display);
+        // writing oldVal "1.00" first is what forces Chrome to close the open composition.
+        assert.ok(
+          writes.includes("1.00") && writes.includes("12.00"),
+          "open composition rewrites previous display value before final value"
+        );
+        const idxRestore = writes.indexOf("1.00", 1);
+        const idxFinal = writes.indexOf("12.00");
+        assert.ok(
+          idxRestore !== -1 && idxRestore < idxFinal,
+          "restores '1.00' before committing '12.00'"
+        );
+      }
+
+      // 3. Fallback input arriving before deferred focusEvent settles
+      {
+        const el1 = mountFocused({ alias: "numeric", mask: "99999" }, false);
+        typeDesktopIme(el1, "-12", "Unidentified", false);
+        assert.strictEqual(
+          el1.inputmask._valueGet(true),
+          "12",
+          "pre-focus composition on 99999 '-12' does not absorb placeholder 0"
+        );
+
+        const el2 = mountFocused(
+          {
+            alias: "numeric",
+            digits: 2,
+            groupSeparator: ".",
+            radixPoint: ","
+          },
+          false
+        );
+        for (const ch of "0.05") {
+          nativeEdit(el2, "insertText", ch);
+        }
+        assert.strictEqual(
+          el2.inputmask._valueGet(true),
+          "0,05",
+          "pre-focus insertText '0.05' preserves radix substitute"
+        );
+
+        const el3 = mountFocused({ alias: "percentage" }, false);
+        for (const ch of "-12") {
+          nativeEdit(el3, "insertText", ch);
+        }
+        assert.strictEqual(
+          el3.inputmask._valueGet(true),
+          "12 %",
+          "pre-focus insertText on percentage '-12' keeps 12 %"
+        );
+      }
+    }
+  );
+
+  qunit.test(
+    "explicit masks preserve oversized stored amounts and roll back non-fitting partial pastes",
+    function (assert) {
+      const fixture = document.getElementById("qunit-fixture"),
+        opts = { alias: "numeric", mask: "999.99", numericInput: true };
+      let seq = 0;
+
+      function mount(maskOpts, initialVal) {
+        const el = document.createElement("input");
+        el.type = "text";
+        el.id = "exp-over-" + ++seq;
+        if (initialVal !== undefined) el.value = initialVal;
+        fixture.appendChild(el);
+        Inputmask(maskOpts).mask(el);
+        return el;
+      }
+
+      // Stored, setValue, and assigned oversized amounts are preserved as incomplete
+      const stored = mount(opts, "12345.67");
+      assert.strictEqual(stored.value, "12345.67");
+      assert.strictEqual(stored.inputmask.unmaskedvalue(), "12345.67");
+      assert.false(stored.inputmask.isComplete());
+
+      const im = Inputmask(opts).setValue("12345.67");
+      assert.strictEqual(im.value, "12345.67");
+      assert.false(im.isComplete());
+      assert.strictEqual(
+        im.setSelection(im.value.length, im.value.length).backspace().value,
+        "1234.56"
+      );
+      assert.strictEqual(im.backspace().value, "123.45");
+      assert.true(im.isComplete());
+
+      // Whole-field and empty pastes cap digits to mask capacity
+      const elPaste = mount(opts);
+      elPaste.focus();
+      elPaste.inputmask.engine.onFocus();
+      elPaste.inputmask._valueSet(
+        elPaste.inputmask.engine.getDisplayValue(),
+        true
+      );
+      $(elPaste).paste("12345.67");
+      assert.strictEqual(elPaste.value, "123.45");
+      assert.strictEqual(elPaste.inputmask.unmaskedvalue(), "123.45");
+      assert.true(elPaste.inputmask.isComplete());
+
+      elPaste.inputmask.setValue("12.34");
+      elPaste.select();
+      $(elPaste).paste("98765.43");
+      assert.strictEqual(elPaste.value, "987.65");
+      elPaste.select();
+      $(elPaste).paste("5");
+      assert.strictEqual(elPaste.value, "5.00");
+
+      elPaste.value = "12345.67";
+      assert.strictEqual(elPaste.value, "12345.67");
+      assert.false(elPaste.inputmask.isComplete());
+
+      im.setValue("12345.67");
+      im.setSelection(0, im.value.length).paste("12345.67");
+      assert.strictEqual(im.value, "123.45");
+      assert.true(im.isComplete());
+      assert.strictEqual(
+        Inputmask({ ...opts, mask: "$ 9,999.99 kg" }).paste("$ 12,345.67 kg")
+          .value,
+        "$ 1,234.56 kg"
+      );
+      assert.strictEqual(Inputmask(opts).paste("00012.34").value, "12.34");
+      assert.strictEqual(Inputmask(opts).paste("999.995").value, "999.99");
+      assert.strictEqual(
+        Inputmask({ ...opts, mask: "9.9999" }).paste("123").value,
+        "0.0123"
+      );
+      assert.strictEqual(
+        im.setValue("12.34").setSelection(0, 1).paste("98765").value,
+        "982.34"
+      );
+
+      // Partial paste on an oversized amount rolls back when no pasted digit fits
+      const elOver = mount(opts, "1234.56");
+      elOver.focus();
+      $.caret(elOver, 2);
+      $(elOver).paste("98");
+      assert.strictEqual(elOver.value, "1234.56");
+      assert.strictEqual(elOver.inputmask.unmaskedvalue(), "1234.56");
+      assert.false(elOver.inputmask.isComplete());
+
+      const imOver = Inputmask(opts).setValue("1234.56");
+      assert.strictEqual(imOver.setSelection(2, 2).paste("98").value, "1234.56");
+      assert.strictEqual(
+        imOver.setSelection(1, 2).paste("98").value,
+        "1234.56",
+        "single selected digit is not deleted when none of the pasted digits fit"
+      );
+      assert.strictEqual(
+        imOver.setSelection(1, 3).paste("98").value,
+        "194.56",
+        "two selected digits make room for one pasted digit"
+      );
+
+      // Partial paste parses the spliced text as one amount (clamping to max);
+      // explicit masks still roll back when no integer digit fits
+      const imMax = Inputmask({ alias: "numeric", max: 150 }).setValue("123");
+      assert.strictEqual(imMax.setSelection(1, 2).paste("98").value, "150");
+      const imAlpha = Inputmask({ alias: "numeric" }).setValue("123");
+      assert.strictEqual(imAlpha.setSelection(1, 2).paste("ab").value, "13");
+      assert.strictEqual(
+        imAlpha.setValue("123").setSelection(0, 3).paste("ab").value,
+        "123"
+      );
+
+      // Non-numericInput explicit mask preserves oversized stored amount and allows Backspace
+      const imPlain = Inputmask({ alias: "numeric", mask: "999.99" }).setValue(
+        "12345.67"
+      );
+      assert.strictEqual(imPlain.value, "12345.67");
+      assert.false(imPlain.isComplete());
+      assert.strictEqual(
+        imPlain.setSelection(1, 2).paste("98").value,
+        "12345.67"
+      );
+      assert.strictEqual(imPlain.setSelection(5, 5).backspace().value, "1234.67");
+      assert.strictEqual(
+        imPlain.setSelection(0, imPlain.value.length).paste("12345.67").value,
+        "123.67"
+      );
+      assert.true(imPlain.isComplete());
+
+      // Explicit numericInput keeps significant zero with empty placeholder & preserves scale
+      const emptyPhOpts = {
+          alias: "numeric",
+          mask: "999.99 m2",
+          numericInput: true,
+          placeholder: ""
+        },
+        imEmptyPh = Inputmask(emptyPhOpts).input("5");
+      assert.strictEqual(imEmptyPh.getValue(), "0.05 m2");
+      assert.strictEqual(imEmptyPh.unmaskedvalue(), "0.05");
+      assert.strictEqual(
+        Inputmask.unmask(imEmptyPh.getValue(), emptyPhOpts),
+        "0.05"
+      );
+      assert.strictEqual(
+        Inputmask({
+          alias: "numeric",
+          numericInput: true,
+          mask: "Rs. 9.999,9{3} kg",
+          radixPoint: ","
+        })
+          .setValue("5")
+          .getValue(),
+        "Rs. 5,000 kg"
+      );
+    }
+  );
+
+  qunit.test(
+    "multi-digit composition replacement keeps caret before decimals, deduplicates, and rounds integer amounts",
+    function (assert) {
+      const fixture = document.getElementById("qunit-fixture");
+      let seq = 0;
+
+      function mountFocused(opts) {
+        const el = document.createElement("input");
+        el.type = "text";
+        el.id = "ime-multi-" + ++seq;
+        fixture.appendChild(el);
+        Inputmask(opts).mask(el);
+        el.focus();
+        el.inputmask.engine.onFocus();
+        el.inputmask._valueSet(el.inputmask.engine.getDisplayValue(), true);
+        const pos = el.inputmask.engine.getInitialCaret();
+        el.setSelectionRange(pos, pos);
+        return el;
+      }
+
+      // 1. Multi-digit composition into empty currency keeps caret before ".00" and deduplicates
+      {
+        const el = mountFocused({ alias: "currency" });
+        $(el).SendKey(keys.Process);
+        $(el).input("012.00", 3, 3, "insertCompositionText", "12");
+        assert.strictEqual(el.value, "12.00");
+        assert.strictEqual(el.selectionStart, 2);
+        if (!mobile) {
+          $(el).input("1212.00", 4, 4, "insertText", "12");
+          assert.strictEqual(el.value, "12.00");
+          assert.strictEqual(el.inputmask.unmaskedvalue(), "12.00");
+        }
+      }
+
+      // 2. Multi-digit composition replacing full currency selection keeps caret before ".00" and deduplicates
+      {
+        const el = mountFocused({ alias: "currency" });
+        el.inputmask.setValue("34.56");
+        el.select();
+        $(el).SendKey(keys.Process);
+        $(el).input("12", 2, 2, "insertCompositionText", "12");
+        assert.strictEqual(el.value, "12.00");
+        assert.strictEqual(el.selectionStart, 2);
+        if (!mobile) {
+          $(el).input("1212.00", 4, 4, "insertText", "12");
+          assert.strictEqual(el.value, "12.00");
+        }
+      }
+
+      // 3. Replacing a whole currency field with "1234" gives "1,234.00" (not "12.34")
+      {
+        const el = mountFocused({ alias: "currency" });
+        el.inputmask.setValue("34.56");
+        el.select();
+        $(el).SendKey(keys.Process);
+        $(el).input("1234", 4, 4, "insertCompositionText", "1234");
+        assert.strictEqual(el.value, "1,234.00");
+        assert.strictEqual(el.selectionStart, 5);
+        if (!mobile) {
+          $(el).input("1,2341234.00", 9, 9, "insertText", "1234");
+          assert.strictEqual(el.value, "1,234.00");
+        }
+
+        el.inputmask.setValue("34.56");
+        el.select();
+        $(el).input("1234", 4, 4, "insertText", "1234");
+        assert.strictEqual(el.value, "1,234.00");
+        assert.strictEqual(el.selectionStart, 5);
+
+        el.inputmask.setValue("34.56");
+        el.select();
+        $(el).paste("1234");
+        assert.strictEqual(el.value, "1,234.00");
+      }
+
+      // 4. Multi-digit composition & partial insertText with decimals in integer fields round cleanly
+      {
+        const el = mountFocused({ alias: "integer", groupSeparator: "," });
+        $(el).SendKey(keys.Process);
+        $(el).input("01234.56", 8, 8, "insertCompositionText", "1234.56");
+        assert.strictEqual(el.value, "1,235");
+        assert.strictEqual(el.inputmask.unmaskedvalue(), "1235");
+
+        const el2 = mountFocused({
+          alias: "integer",
+          prefix: "$",
+          groupSeparator: ","
+        });
+        el2.inputmask.setValue("1234");
+        $(el2).input("$1,56.78", 8, "insertText");
+        assert.strictEqual(el2.value, "$157");
+        assert.strictEqual(el2.inputmask.unmaskedvalue(), "157");
+      }
+    }
+  );
+
+  qunit.test(
+    "selection edits across decimal point, partial pastes, and non-numeric select-all pastes",
+    function (assert) {
+      const fixture = document.getElementById("qunit-fixture");
+      let seq = 0;
+
+      function mount(opts, val) {
+        const el = document.createElement("input");
+        el.type = "text";
+        el.id = "sel-edit-" + ++seq;
+        fixture.appendChild(el);
+        Inputmask(opts).mask(el);
+        el.focus();
+        if (val !== undefined) el.inputmask.setValue(val);
+        return el;
+      }
+
+      function dispatchCut(el, begin, end) {
+        $.caret(el, begin, end);
+        const ev = new Event("cut", { bubbles: true, cancelable: true });
+        Object.defineProperty(ev, "clipboardData", {
+          value: { setData() {} }
+        });
+        el.dispatchEvent(ev);
+      }
+
+      // 1. Typing over a selection containing the decimal point keeps the point
+      const decOpts = { alias: "decimal", digits: 2, groupSeparator: "," };
+      [
+        ["1234.56", 4, 6, "9", "1,239.56"],
+        ["1234.56", 0, 6, "9", "9.56"],
+        ["1234.56", 5, 6, "9", "12,349.56"],
+        ["1234.56", 4, 7, "9", "1,239.6"],
+        ["1234.56", 5, 7, "9", "1,234.96"],
+        ["1234.56", 0, 8, "9", "9"],
+        ["-1234.56", 5, 7, "9", "-1,239.56"],
+        ["-1234.56", 6, 8, "9", "-1,234.96"]
+      ].forEach(function ([val, a, b, ch, expected]) {
+        const el = mount(decOpts, val);
+        $.caret(el, a, b);
+        $(el).SendKey(ch);
+        assert.strictEqual(
+          el.value,
+          expected,
+          `decimal ${val} [${a},${b}] type ${ch}`
+        );
+      });
+
+      const euOpts = {
+        alias: "decimal",
+        digits: 2,
+        groupSeparator: ".",
+        radixPoint: ","
+      };
+      {
+        const el = mount(euOpts, "1234,56");
+        $.caret(el, 4, 6);
+        $(el).SendKey("9");
+        assert.strictEqual(el.value, "1.239,56");
+
+        el.inputmask.setValue("1234,56");
+        $.caret(el, 5, 7);
+        $(el).SendKey("9");
+        assert.strictEqual(el.value, "1.234,96");
+      }
+
+      // 2. Deleting across decimal point with positive min/max keeps the point when joining would exceed max
+      const boundOpts = { alias: "decimal", digits: 2, min: 10, max: 5000 };
+      [
+        ["Backspace", 3, 5, "123.56", "123.56"],
+        ["Delete", 3, 5, "123.56", "123.56"],
+        ["cut", 3, 5, "123.56", "123.56"],
+        ["Backspace", 4, 5, "1234.56", "1234.56"],
+        ["Delete", 4, 5, "1234.56", "1234.56"],
+        ["Backspace", 4, 6, "1234.6", "1234.6"],
+        ["Delete", 4, 6, "1234.6", "1234.6"],
+        ["Delete", 4, 4, "1234.56", "1234.56"],
+        ["Backspace", 5, 5, "1234.56", "1234.56"],
+        ["cut", 3, 3, "1234.56", "1234.56"]
+      ].forEach(function ([how, a, b, expected, afterBlur]) {
+        const el = mount(boundOpts, "1234.56");
+        if (how === "cut") {
+          dispatchCut(el, a, b);
+        } else {
+          $.caret(el, a, b);
+          $(el).SendKey(keys[how]);
+        }
+        assert.strictEqual(
+          el.value,
+          expected,
+          `min/max [${a},${b}] ${how} focused`
+        );
+        $(el).trigger("blur");
+        assert.strictEqual(
+          el.value,
+          afterBlur,
+          `min/max [${a},${b}] ${how} blur`
+        );
+      });
+
+      // Joining still works when the result stays within [min, max]
+      {
+        const el = mount(boundOpts, "12.5");
+        $.caret(el, 2, 2);
+        $(el).SendKey(keys.Delete);
+        assert.strictEqual(el.value, "125");
+
+        // Replacing all integer digits below positive min stays editable until blur
+        el.inputmask.setValue("1234.56");
+        $.caret(el, 0, 4);
+        $(el).SendKey("9");
+        assert.strictEqual(el.value, "9.56");
+        $(el).trigger("blur");
+        assert.strictEqual(el.value, "10");
+      }
+
+      // 3. Partial paste parses the spliced text as one amount
+      [
+        [{ alias: "currency" }, "1234.56", 1, 3, "9.8", "19.83"],
+        [
+          { alias: "currency", numericInput: true },
+          "1234.56",
+          2,
+          8,
+          "98",
+          "198.00"
+        ],
+        [{ alias: "percentage" }, "34", 1, 1, "98", "100 %"],
+        [euOpts, "1234,56", 1, 3, "9,8", "19,83"],
+        [decOpts, "-1234.56", 0, 0, "98", "-981,234.56"],
+        [decOpts, "-1234.56", 1, 4, "9.8", "-9.83"],
+        [
+          { alias: "decimal", digits: 2, prefix: "$ ", suffix: " m2" },
+          "1234.56",
+          3,
+          5,
+          "9.8",
+          "$ 19.85 m2"
+        ]
+      ].forEach(function ([opts, val, a, b, clip, expected]) {
+        const el = mount(opts, val);
+        $.caret(el, a, b);
+        $(el).paste(clip);
+        assert.strictEqual(
+          el.value,
+          expected,
+          `DOM paste ${clip} at [${a},${b}] in ${val}`
+        );
+        const im = Inputmask(opts).setValue(val);
+        assert.strictEqual(
+          im.setSelection(a, b).paste(clip).value,
+          expected,
+          `headless paste ${clip} at [${a},${b}] in ${val}`
+        );
+      });
+
+      // 4. Select-all paste of non-numeric text keeps the value; empty paste clears
+      [
+        [{ alias: "currency" }, "1234.56", "1,234.56"],
+        [{ alias: "currency", numericInput: true }, "1234.56", "1,234.56"],
+        [decOpts, "-1234.56", "-1,234.56"],
+        [{ alias: "percentage" }, "34", "34 %"],
+        [{ alias: "integer", groupSeparator: "," }, "1234", "1,234"],
+        [
+          { alias: "decimal", digits: 2, prefix: "$ ", suffix: " m2" },
+          "1234.56",
+          "$ 1234.56 m2"
+        ],
+        [
+          { alias: "currency", negationSymbol: { front: "(", back: ")" } },
+          "-1234.56",
+          "(1,234.56)"
+        ]
+      ].forEach(function ([opts, val, expected]) {
+        const el = mount(opts, val);
+        $.caret(el, 0, el.value.length);
+        $(el).paste("abc");
+        assert.strictEqual(el.value, expected, `select-all paste abc: ${expected}`);
+
+        const im = Inputmask(opts).setValue(val);
+        assert.strictEqual(
+          im.setSelection(0, im.value.length).paste("abc").value,
+          expected
+        );
+        assert.strictEqual(
+          im.setSelection(0, im.value.length).paste("").unmaskedValue,
+          ""
+        );
+      });
+
+      // Typing "." into an empty currency field keeps it empty until a digit is entered
+      {
+        const el = mount({ alias: "currency" });
+        $(el).SendKey(".");
+        assert.strictEqual(el.inputmask._valueGet(true), "0.00");
+        assert.strictEqual(el.value, "");
+        assert.strictEqual(el.inputmask.unmaskedvalue(), "");
+        $(el).trigger("blur");
+        assert.strictEqual(el.inputmask._valueGet(true), "");
+        assert.strictEqual(el.value, "");
+
+        const el2 = mount({ alias: "currency" });
+        $(el2).Type(".45");
+        assert.strictEqual(el2.value, "0.45");
+        assert.strictEqual(el2.inputmask.unmaskedvalue(), "0.45");
+      }
+    }
+  );
+
+  qunit.test(
+    "numericInput: true forward Delete shifts remaining digits when integer part is non-zero",
+    function (assert) {
+      const fixture = document.getElementById("qunit-fixture");
+      let seq = 0;
+
+      function mount(opts, val) {
+        const el = document.createElement("input");
+        el.type = "text";
+        el.id = "fin-del-" + ++seq;
+        fixture.appendChild(el);
+        Inputmask(opts).mask(el);
+        el.focus();
+        if (val !== undefined) el.inputmask.setValue(val);
+        return el;
+      }
+
+      const finOpts = { alias: "currency", numericInput: true };
+      [
+        [finOpts, "1234.56", 5, "123.46", "before radix"],
+        [finOpts, "1234.56", 6, "123.46", "before 5"],
+        [finOpts, "1234.56", 7, "123.45", "before 6"],
+        [finOpts, "1234.56", 8, "1,234.56", "at end is no-op"],
+        [finOpts, "1234.56", 0, "234.56", "before 1"],
+        [finOpts, "0.55", 3, "0.50", "zero integer keeps 0.50"],
+        [finOpts, "-12.34", 0, "12.34", "before minus removes sign"],
+        [finOpts, "-12.34", 4, "-1.24", "negative before 3"],
+        [finOpts, "-12.34", 5, "-1.23", "negative before 4"],
+        [
+          { ...finOpts, prefix: "$ ", suffix: " m2" },
+          "1234.56",
+          8,
+          "$ 123.46 m2",
+          "affixes before 5"
+        ],
+        [
+          { ...finOpts, prefix: "$ ", suffix: " m2" },
+          "1234.56",
+          9,
+          "$ 123.45 m2",
+          "affixes before 6"
+        ],
+        [
+          { ...finOpts, radixPoint: ",", groupSeparator: "." },
+          "1234,56",
+          6,
+          "123,46",
+          "comma radix before 5"
+        ],
+        [
+          { ...finOpts, radixPoint: ",", groupSeparator: "." },
+          "1234,56",
+          7,
+          "123,45",
+          "comma radix before 6"
+        ],
+        [
+          { ...finOpts, placeholder: "" },
+          "1234.56",
+          6,
+          "123.46",
+          "empty placeholder before 5"
+        ]
+      ].forEach(function ([opts, val, pos, expected, label]) {
+        const el = mount(opts, val);
+        $.caret(el, pos, pos);
+        $(el).SendKey(keys.Delete);
+        assert.strictEqual(el.value, expected, "DOM Delete " + label);
+
+        const im = Inputmask(opts).setValue(val);
+        assert.strictEqual(
+          im.setSelection(pos, pos).delete("delete").value,
+          expected,
+          "headless Delete " + label
+        );
+      });
+
+      // Typed 0.55 with caret before the last 5 also stays 0.50 on Delete
+      const elTyped = mount(finOpts);
+      $(elTyped).Type("55");
+      assert.strictEqual(elTyped.value, "0.55");
+      $.caret(elTyped, 3, 3);
+      $(elTyped).SendKey(keys.Delete);
+      assert.strictEqual(elTyped.value, "0.50");
+    }
+  );
+
+  qunit.test(
+    "typing or pasting in front of a stored or set 0 replaces the zero like an empty field",
+    function (assert) {
+      const fixture = document.getElementById("qunit-fixture");
+      let seq = 0;
+
+      function mount(opts, initialVal, useSetValue) {
+        const el = document.createElement("input");
+        el.type = "text";
+        el.id = "zero-front-" + ++seq;
+        if (!useSetValue && initialVal !== undefined) {
+          el.setAttribute("value", initialVal);
+        }
+        fixture.appendChild(el);
+        Inputmask(opts).mask(el);
+        el.focus();
+        if (useSetValue && initialVal !== undefined) {
+          el.inputmask.setValue(initialVal);
+        }
+        return el;
+      }
+
+      // Stored and set 0 across currency, integer, decimal, affixes, numericInput
+      [
+        [{ alias: "currency" }, "0", "1234.56", "1,234.56", "currency |0.00"],
+        [
+          { alias: "currency" },
+          "0",
+          "-1234.56",
+          "-1,234.56",
+          "currency |0.00 negative"
+        ],
+        [
+          { alias: "currency", prefix: "$ ", suffix: " m2" },
+          "0",
+          "1234.56",
+          "$ 1,234.56 m2",
+          "currency affixes |0.00"
+        ],
+        [
+          { alias: "currency", negationSymbol: { front: "(", back: ")" } },
+          "0",
+          "-1234.56",
+          "(1,234.56)",
+          "currency parens |0.00"
+        ],
+        [{ alias: "integer" }, "0", "12", "12", "integer |0"],
+        [{ alias: "integer" }, "0", "-12", "-12", "integer |0 negative"],
+        [{ alias: "decimal", digits: 2 }, "0", "12", "12", "decimal |0"],
+        [{ alias: "decimal", digits: 2 }, "0", ".5", "0.5", "decimal |0 dot"],
+        [
+          { alias: "currency", numericInput: true },
+          "0",
+          "123456",
+          "1,234.56",
+          "currency numericInput |0.00"
+        ],
+        [
+          { alias: "currency", numericInput: true },
+          "0",
+          "-123456",
+          "-1,234.56",
+          "currency numericInput |0.00 negative"
+        ],
+        [
+          { alias: "integer", stripLeadingZeroes: false },
+          "0",
+          "12",
+          "120",
+          "stripLeadingZeroes:false keeps 0"
+        ]
+      ].forEach(function ([opts, initVal, typed, expected, label]) {
+        [false, true].forEach(function (useSetValue) {
+          const el = mount(opts, initVal, useSetValue);
+          $.caret(el, 0, 0);
+          $(el).Type(typed);
+          assert.strictEqual(
+            el.value,
+            expected,
+            `${label} (${useSetValue ? "setValue" : "stored"})`
+          );
+        });
+
+        const im = Inputmask(opts).setValue(initVal);
+        assert.strictEqual(
+          im.setSelection(0, 0).input(typed).value,
+          expected,
+          `${label} (headless)`
+        );
+      });
+
+      // Mobile / inputEventOnly path when cursor lands before stored 0
+      {
+        const el = mount({ alias: "currency", inputEventOnly: true }, "0", true);
+        $.caret(el, 0, 0);
+        $(el).Type("1234.56");
+        assert.strictEqual(el.value, "1,234.56", "inputEventOnly |0.00");
+
+        const elNeg = mount(
+          { alias: "currency", inputEventOnly: true },
+          "0",
+          true
+        );
+        $.caret(elNeg, 0, 0);
+        $(elNeg).Type("-1234.56");
+        assert.strictEqual(
+          elNeg.value,
+          "-1,234.56",
+          "inputEventOnly |0.00 negative"
+        );
+      }
+
+      // Pasting in front of stored 0 also replaces the zero
+      [
+        [{ alias: "currency" }, "0", "12", "12.00"],
+        [{ alias: "currency" }, "0", "-1234.56", "-1,234.56"],
+        [{ alias: "integer" }, "0", "12", "12"],
+        [{ alias: "decimal", digits: 2, nullable: false }, "0", "98", "98"],
+        [{ alias: "currency" }, "0", "abc", "0.00"]
+      ].forEach(function ([opts, initVal, clip, expected]) {
+        const el = mount(opts, initVal, true);
+        $.caret(el, 0, 0);
+        $(el).paste(clip);
+        assert.strictEqual(el.value, expected, `paste ${clip} at |${initVal}`);
+      });
+
+      // Non-zero fractional values keep existing digit when typing before 0
+      const elHalf = mount(
+        { alias: "decimal", digits: 2, digitsOptional: false },
+        "0.5",
+        true
+      );
+      $.caret(elHalf, 0, 0);
+      $(elHalf).SendKey("5");
+      assert.strictEqual(elHalf.value, "50.50");
+    }
+  );
+
+  qunit.test(
+    "Samsung Android keyboard stale composition over existing text inserts only the last character",
+    function (assert) {
+      const fixture = document.getElementById("qunit-fixture");
+      let seq = 0;
+
+      function mount(opts, val) {
+        const el = document.createElement("input");
+        el.type = "text";
+        el.id = "samsung-ime-" + ++seq;
+        fixture.appendChild(el);
+        Inputmask(opts).mask(el);
+        el.focus();
+        el.inputmask.engine.onFocus();
+        if (val !== undefined) el.inputmask.setValue(val);
+        el.inputmask._valueSet(el.inputmask.engine.getDisplayValue(), true);
+        return el;
+      }
+
+      function dispatchComp(el, type, data) {
+        const ev = new CompositionEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          data
+        });
+        el.dispatchEvent(ev);
+      }
+
+      function replaySamsungStep(el, cursor, replaced, sent, rawField) {
+        el.setSelectionRange(cursor, cursor);
+        dispatchComp(el, "compositionstart", "");
+        dispatchComp(el, "compositionupdate", replaced);
+        const kd = new KeyboardEvent("keydown", {
+          key: "Unidentified",
+          bubbles: true,
+          cancelable: true
+        });
+        Object.defineProperty(kd, "keyCode", { value: 229 });
+        Object.defineProperty(kd, "isComposing", { value: true });
+        el.dispatchEvent(kd);
+        dispatchComp(el, "compositionupdate", sent);
+        const bi = new InputEvent("beforeinput", {
+          bubbles: true,
+          cancelable: true,
+          inputType: "insertCompositionText",
+          data: sent
+        });
+        el.dispatchEvent(bi);
+        const afterCaret = rawField.indexOf(sent) + sent.length;
+        $(el).input(rawField, afterCaret, afterCaret, "insertCompositionText", sent);
+      }
+
+      // Recorded steps 1-5 from Galaxy A57 / Chrome 159 with Samsung keyboard
+      [
+        [
+          { alias: "currency", inputmode: "text" },
+          "-1",
+          2,
+          "-1.",
+          "0-12",
+          "0-1200",
+          "-12.00",
+          3,
+          "step 1: currency -1.00"
+        ],
+        [
+          { alias: "currency", inputmode: "text" },
+          "1234.5",
+          7,
+          "1,234.5",
+          "02341.56",
+          "02341.560",
+          "1,234.56",
+          8,
+          "step 2: currency 1,234.50"
+        ],
+        [
+          { alias: "decimal", digits: 2, inputmode: "text" },
+          "-1",
+          2,
+          "-1",
+          "0-12",
+          "0-12",
+          "-12",
+          3,
+          "step 3: decimal -1"
+        ],
+        [
+          { alias: "currency", numericInput: true, inputmode: "text" },
+          "-0.01",
+          5,
+          "-0.01",
+          "0.00-12",
+          "0.00-12",
+          "-0.12",
+          5,
+          "step 4: currency numericInput -0.01"
+        ],
+        [
+          { alias: "currency", prefix: "$ ", inputmode: "text" },
+          "-1",
+          4,
+          " 1.",
+          "0-12",
+          "-$0-1200",
+          "-$ 12.00",
+          5,
+          "step 5: currency prefix '$ ' -$ 1.00"
+        ]
+      ].forEach(function ([
+        opts,
+        initVal,
+        cursor,
+        replaced,
+        sent,
+        rawField,
+        expected,
+        expectedCaret,
+        label
+      ]) {
+        const el = mount(opts, initVal);
+        replaySamsungStep(el, cursor, replaced, sent, rawField);
+        assert.strictEqual(el.value, expected, label + " value");
+        assert.strictEqual(el.selectionStart, expectedCaret, label + " caret");
+      });
+
+      // Clean Android re-composition whose text begins with the existing span still appends cleanly
+      {
+        const el = mount({ alias: "currency", inputmode: "text" }, "1");
+        replaySamsungStep(el, 1, "1", "12", "12.00");
+        assert.strictEqual(el.value, "12.00", "clean prefix re-composition");
+        assert.strictEqual(el.selectionStart, 2, "clean re-composition caret");
+      }
+
+      // Backspace shortening an existing composing span is not misread as typing a character
+      {
+        const el = mount({ alias: "decimal", digits: 2, inputmode: "text" }, "-12");
+        replaySamsungStep(el, 3, "-12", "-1", "-1");
+        assert.strictEqual(el.value, "-1", "prefix-shortening backspace");
+      }
+
+      // Whole-field replacement with a selection is not truncated to one character
+      {
+        const el = mount({ alias: "currency", inputmode: "text" }, "34.56");
+        el.setSelectionRange(0, el.value.length);
+        dispatchComp(el, "compositionstart", "34.56");
+        dispatchComp(el, "compositionupdate", "1234");
+        $(el).input("1234", 4, 4, "insertCompositionText", "1234");
+        assert.strictEqual(
+          el.value,
+          "1,234.00",
+          "select-all composition replacement still inserts full amount"
+        );
+      }
+
+      // Pasting still works after a composition ends
+      {
+        const el = mount({ alias: "currency", inputmode: "text" }, "-1");
+        replaySamsungStep(el, 2, "-1.", "0-12", "0-1200");
+        assert.strictEqual(el.value, "-12.00");
+        el.setSelectionRange(0, el.value.length);
+        $(el).paste("987.65");
+        assert.strictEqual(el.value, "987.65");
+      }
+    }
+  );
+
+  qunit.test(
+    "numeric aliases with an empty mask stay normal number fields",
+    function (assert) {
+      const fixture = document.getElementById("qunit-fixture");
+      ["", null].forEach(function (mask) {
+        const label = "mask " + JSON.stringify(mask),
+          opts = { alias: "decimal", mask, clearIncomplete: true };
+        fixture.innerHTML = '<input type="text" id="testmask" />';
+        const testmask = document.getElementById("testmask");
+        Inputmask(opts).mask(testmask);
+        testmask.focus();
+        $(testmask).Type("-12.5");
+        assert.equal(testmask.value, "-12.5", label + " typed");
+        assert.ok(testmask.inputmask.isComplete(), label + " complete");
+        testmask.blur();
+        assert.equal(testmask.value, "-12.5", label + " kept on blur");
+        assert.ok(Inputmask.isValid("-12.5", opts), label + " isValid");
+      });
     }
   );
 }
