@@ -7144,6 +7144,9 @@ export default function (qunit, Inputmask) {
         }),
         "123.45"
       );
+      assert.strictEqual(Inputmask.format(1234567, code), "123 45 67");
+      assert.strictEqual(Inputmask.unmask(1234567, code), "1234567");
+      assert.false(Inputmask.isValid(1234567, code), "not formatted");
 
       // Delete before the 1 in 1,234.56 keeps the decimal point (typed, stored, assigned)
       for (const source of ["typed", "stored", "assigned"]) {
