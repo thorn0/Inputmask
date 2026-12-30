@@ -820,4 +820,31 @@ export default function (qunit, Inputmask) {
       assert.equal(formatted, "0 zl", "Result " + formatted);
     }
   );
+
+  [
+    [1234, { mask: "9999" }, true],
+    [123, { mask: "9999" }, false],
+    [0, { mask: "9" }, true],
+    [1234, { mask: "9999", numericInput: true }, true],
+    [1234.5, { alias: "decimal", radixPoint: ",", digits: 2 }, true],
+    [1234.567, { alias: "decimal", digits: 2 }, false],
+    [5, { alias: "currency" }, true],
+    [5e-7, { alias: "decimal" }, true],
+    [
+      new Date(2026, 5, 30).getTime(),
+      { alias: "datetime", inputFormat: "dd/MM/yyyy" },
+      true
+    ],
+    [-5, { alias: "decimal", allowMinus: false }, false],
+    [50, { alias: "decimal", max: 10 }, false],
+    [12345, { alias: "numeric", mask: "9,999" }, false],
+    [NaN, { alias: "decimal" }, false]
+  ].forEach(function ([value, options, expected]) {
+    qunit.test(
+      `isValid() with the number ${value}, ${JSON.stringify(options)}`,
+      function (assert) {
+        assert.strictEqual(Inputmask.isValid(value, options), expected);
+      }
+    );
+  });
 }
