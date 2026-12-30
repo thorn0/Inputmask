@@ -5367,6 +5367,26 @@ export default function (qunit, Inputmask) {
     );
   });
 
+  qunit.test(
+    "currency - a decimal separator typed inside the whole digits goes to the fixed decimals",
+    function (assert) {
+      const done = assert.async(),
+        $fixture = $("#qunit-fixture");
+      $fixture.append('<input type="text" id="testmask" />');
+      const testmask = document.getElementById("testmask");
+      Inputmask("currency").mask(testmask);
+
+      testmask.focus();
+      setTimeout(function () {
+        $("#testmask").Type("12");
+        $.caret(testmask, 1);
+        $("#testmask").Type(".5");
+        assert.equal(testmask.value, "12.50");
+        done();
+      }, 0);
+    }
+  );
+
   // Taking the sign off a negative value is that value crossing max, and
   // setMinMaxOnOverflow sets the boundary there and then, as it does for an
   // overflowing keystroke, instead of leaving the value to be clamped on blur.
