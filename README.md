@@ -1,4 +1,4 @@
-Temporary Comind fork of Inputmask 5.1.0-beta.40: upstream `5.x` ahead of its next npm version.
+Temporary Comind fork of Inputmask 5.1.0-beta.41: upstream `5.x` ahead of its next npm version.
 
 # Inputmask
 
