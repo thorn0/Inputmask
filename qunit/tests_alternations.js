@@ -38,6 +38,67 @@ export default function (qunit, Inputmask) {
     }
   );
 
+  qunit.test(
+    "typed digits aren't lost in the fixed text when the mask switches to another alternative",
+    function (assert) {
+      const Z = { Z: { validator: "[0-9]" } },
+        type = (text, options) => {
+          const im = new Inputmask(options);
+          text.split("").forEach((char) => im.input(char));
+          return im.getValue();
+        };
+      assert.equal(
+        type("131998553", { mask: ["+31 6 99999999", "+31 99 9999999"] }),
+        "+31 13 1998553",
+        "the first 1 isn't the 1 of +31"
+      );
+      assert.equal(
+        type("2123456", {
+          mask: ["+32 45Z ZZ ZZ ZZ", "+32 4 2ZZ ZZ ZZ"],
+          keepStatic: false,
+          definitions: Z
+        }),
+        "+32 4 212 34 56",
+        "the first 2 isn't the 2 of +32"
+      );
+      assert.equal(
+        type("+32 2 789 42 73", {
+          mask: ["+32 2 999 99 99", "+32 47Z ZZ ZZ ZZ"],
+          definitions: Z
+        }),
+        "+32 2 789 42 73",
+        "the 7 behind the 2 isn't the 7 of +32 47"
+      );
+      assert.equal(
+        type("449457150578", {
+          mask: ["+1 (999) 999-9999", "+44 9999 999999"]
+        }),
+        "+44 9457 150578",
+        "a typed country code selects its mask"
+      );
+      [
+        ["84 816", true],
+        [" 84 816", true],
+        [" 84 816", false]
+      ].forEach(([text, keepStatic]) => {
+        const im = new Inputmask({
+          mask: ["+380 99 999", "+48 999 999"],
+          keepStatic
+        });
+        text.split("").forEach((char) => im.input(char));
+        assert.equal(
+          im.getValue(),
+          "+380 84 816",
+          "a space that the mask has already filled in keeps the mask"
+        );
+        assert.notOk(
+          im.unmaskedvalue().includes(" "),
+          "and isn't in the value"
+        );
+      });
+    }
+  );
+
   qunit.test('"9{1,2}C|S A{1,3} 9{4}" - ankitajain32', function (assert) {
     var $fixture = $("#qunit-fixture");
     $fixture.append('<input type="text" id="testmask" />');

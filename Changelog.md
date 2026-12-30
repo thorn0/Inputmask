@@ -37,6 +37,7 @@
 ### Fixed
 
 - datetime: `12:xx PM` in a 12-hour `TT` format is converted to `12:xx` instead of rolling over to the next day at `00:xx`
+- typing a country code in a field with several masks selects its mask: with `+1 (999) 999-9999` and `+44 9999 999999`, `449457150578` gives `+44 9457 150578` instead of `+1 (449) 457-1505`. Digits typed behind fixed text that the masks share are no longer lost
 - a placeholder map only covered the positions it listed and rendered the mask symbols for the rest, `{mask: "999", placeholder: {0: "a"}}` rendered `a**`
 - `placeholder: null` rendered the mask symbols instead of the default placeholder, `{mask: "999", placeholder: null}` rendered `***`
 - a placeholder map with a gap on a custom definition that declares no placeholder of its own rendered the mask symbol, `{mask: "w", definitions: {w: {validator: "[0-9]"}}, placeholder: {}}` rendered `w`
