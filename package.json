@@ -62,6 +62,10 @@
       "types": "./dist/types/components/inputmaskElement.d.ts",
       "import": "./dist/esm/inputmaskElement.mjs"
     },
+    "./dist/esm/inputmask.mjs": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/esm/inputmask.mjs"
+    },
     "./dist/*": "./dist/*"
   },
   "files": [

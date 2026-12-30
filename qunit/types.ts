@@ -7,6 +7,7 @@ import Inputmask, {
 } from "../dist/types/index.js";
 import { datetime } from "../dist/types/extensions/date.js";
 import { numeric } from "../dist/types/extensions/numeric.js";
+import EsmFile from "@thorn0/inputmask/dist/esm/inputmask.mjs";
 
 const valid: InputmaskOptions[] = [
   { mask: ["9", { mask: "99", ownData: 1 }], placeholder: null },
@@ -36,6 +37,9 @@ valid.map((options): InputmaskInstance => new library(options));
 Inputmask(numeric({ digits: "0,2", clearIncomplete: true }));
 Inputmask(datetime({ min: new Date(), outputFormat: null }));
 Inputmask(null, { mask: "99" });
+const instance: InputmaskInstance = EsmFile("99");
+const shown: string = instance._valueGet(true);
+const own: string | undefined = instance.originalPlaceholder;
 Inputmask.format("1234", "99-99");
 Inputmask.unmask("12-34", "99-99");
 Inputmask.isValid("12-34", { mask: "99-99" });
