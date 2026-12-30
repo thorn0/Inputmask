@@ -76,6 +76,11 @@ export default function (qunit, Inputmask) {
         "+44 9457 150578",
         "a typed country code selects its mask"
       );
+      assert.equal(
+        type("13.45", { mask: ["12-99", "13.99"], jitMasking: true }),
+        "13.45",
+        "a value typed with its fixed text selects its mask, also with jitMasking"
+      );
       [
         ["84 816", true],
         [" 84 816", true],
