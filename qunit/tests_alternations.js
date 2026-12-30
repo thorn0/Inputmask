@@ -42,64 +42,70 @@ export default function (qunit, Inputmask) {
     "typed digits aren't lost in the fixed text when the mask switches to another alternative",
     function (assert) {
       const Z = { Z: { validator: "[0-9]" } },
-        type = (text, options) => {
-          const im = new Inputmask(options);
-          text.split("").forEach((char) => im.input(char));
-          return im.getValue();
-        };
-      assert.equal(
-        type("131998553", { mask: ["+31 6 99999999", "+31 99 9999999"] }),
-        "+31 13 1998553",
-        "the first 1 isn't the 1 of +31"
-      );
-      assert.equal(
-        type("2123456", {
-          mask: ["+32 45Z ZZ ZZ ZZ", "+32 4 2ZZ ZZ ZZ"],
-          keepStatic: false,
-          definitions: Z
-        }),
-        "+32 4 212 34 56",
-        "the first 2 isn't the 2 of +32"
-      );
-      assert.equal(
-        type("+32 2 789 42 73", {
-          mask: ["+32 2 999 99 99", "+32 47Z ZZ ZZ ZZ"],
-          definitions: Z
-        }),
-        "+32 2 789 42 73",
-        "the 7 behind the 2 isn't the 7 of +32 47"
-      );
-      assert.equal(
-        type("449457150578", {
-          mask: ["+1 (999) 999-9999", "+44 9999 999999"]
-        }),
-        "+44 9457 150578",
-        "a typed country code selects its mask"
-      );
-      assert.equal(
-        type("13.45", { mask: ["12-99", "13.99"], jitMasking: true }),
-        "13.45",
-        "a value typed with its fixed text selects its mask, also with jitMasking"
-      );
+        nl = ["+31 6 99999999", "+31 99 9999999"],
+        ch = ["+41 99 999 99 99", "+44 9999 999999"],
+        ua = ["+380 99 999 99 99", "+375 99 999 99 99"],
+        short = ["+380 99 999", "+48 999 999"],
+        dash = { mask: "9-9(aa|99)", keepStatic: true };
+
       [
-        ["84 816", true],
-        [" 84 816", true],
-        [" 84 816", false]
-      ].forEach(([text, keepStatic]) => {
-        const im = new Inputmask({
-          mask: ["+380 99 999", "+48 999 999"],
-          keepStatic
-        });
-        text.split("").forEach((char) => im.input(char));
-        assert.equal(
-          im.getValue(),
-          "+380 84 816",
-          "a space that the mask has already filled in keeps the mask"
-        );
-        assert.notOk(
-          im.unmaskedvalue().includes(" "),
-          "and isn't in the value"
-        );
+        [{ mask: nl }, "131998553", "+31 13 1998553"],
+        [{ mask: nl }, "319987654", "+31 31 9987654"],
+        [{ mask: nl }, "31123456789", "+31 12 3456789"],
+        [{ mask: ["12-99", "12-999"] }, "123", "12-123"],
+        [{ mask: ["12-99", "12-999"] }, "134", "12-134"],
+        [{ mask: ["99-12-9", "99-12-99"] }, "3014", "30-12-14"],
+        [{ mask: ["19-199", "29-199", "39-1999"], keepStatic: 0 }, "26112", "26-112"],
+        [{ mask: ["+32 45Z ZZ ZZ ZZ", "+32 4 2ZZ ZZ ZZ"], keepStatic: false, definitions: Z }, "2123456", "+32 4 212 34 56"],
+        [{ mask: ["+32 2 999 99 99", "+32 47Z ZZ ZZ ZZ"], definitions: Z }, "+32 2 789 42 73", "+32 2 789 42 73"],
+        [{ mask: ["+1 (999) 999-9999", "+44 9999 999999"] }, "449457150578", "+44 9457 150578"],
+        [{ mask: ch }, "449457150578", "+44 9457 150578"],
+        [{ mask: ch }, "41791234567", "+41 79 123 45 67"],
+        [{ mask: ua }, "375291234567", "+375 29 123 45 67"],
+        [{ mask: ua }, (im) => im.setSelection(2, 2).input("75291234567"), "+375 29 123 45 67"],
+        [{ mask: ua }, "391234567", "+380 39 123 45 67"],
+        [{ mask: ["+420 999 999 999", "+421 999 999 999"] }, "421905123456", "+421 905 123 456"],
+        [{ mask: ["+380 (99) 999-99-99", "+48 999 999 999"] }, "380307204167", "+380 (30) 720-41-67"],
+        [{ mask: ["12-99", "13.99"], jitMasking: true }, "13.45", "13.45"],
+        [{ mask: ["99-1-9", "99.2.9"], jitMasking: true }, "3812", "38-1-2"],
+        [{ mask: ["1.99", "1-999"], jitMasking: true }, (im) => im.input("12").backspace().input("2"), "1.12"],
+        [{ alias: "ip", mask: ["10.0.2.9", "10.0.2.99", "10.0.i.99"] }, "24", "10.0.2.24"],
+        [{ alias: "ip", mask: ["10.1.1.9", "10.1.1.99", "10.1.1.199"], keepStatic: 2 }, "10.1.1.13", "10.1.1.13"],
+        [{ mask: ["-a", "-299", "-(99){1|0}"] }, (im) => im.input("2").setSelection(1, 1).input("7"), "-272"],
+        [{ regex: "\\d-\\d\\d|\\d[-+]\\d", keepStatic: true }, "1-2", "1-2", "1-2"],
+        [{ mask: ["/99", "//9"] }, "//2", "//2"],
+        [dash, (im) => im.input("1-").backspace(), "_-___", ""],
+        [dash, "1-2ab", "1-2ab", "12ab"],
+        [{ mask: short }, (im) => im.input("84 ").backspace(), "+380 84 ___", "84"],
+        [{ mask: short, keepStatic: true }, "84 816", "+380 84 816", "84816"],
+        [{ mask: short, keepStatic: true }, " 84 816", "+380 84 816", "84816"],
+        [{ mask: short, keepStatic: false }, " 84 816", "+380 84 816", "384816"],
+        [{ mask: short }, "84  816", "+380 84 816", "84816"],
+        [{ mask: ["+1 999-9999", "+1 (999) 999-9999"] }, "12125550123", "+1 (212) 555-0123"],
+        [{ mask: ["+31 6 99999999", "+31 30 9999999"] }, "301234567", "+31 30 1234567"],
+        [{ mask: ["+44 9999 999999", "+45 99-99-99-99"] }, "4512-34-56-78", "+45 12-34-56-78"],
+        [{ mask: ["8 999 99", "+7 999 99"] }, "+740540", "+7 405 40"],
+        [{ mask: ["+33 9 99 99 99 99", "+32 999 99 99 99"] }, "+32 475 12 34 56", "+32 475 12 34 56"],
+        [{ mask: ["+351 999 999 999", "+34 999 999 999"] }, "+34 612 345 678", "+34 612 345 678"],
+        [
+          { mask: ["+380 99 999 99 99", "+48 999 999 999", "+375 99 999 99 99"] },
+          (im) => im.setSelection(2, 2).input("75291234567"),
+          "+375 29 123 45 67"
+        ],
+        [
+          { mask: ["+44 9999 999999", "+41 99 999 99 99"] },
+          (im) => im.setSelection(2, 2).input("47911123456").backspace().input("6"),
+          "+44 7911 123456"
+        ],
+        [{ mask: ["US-9999", "UK-9999"] }, (im) => im.setSelection(1, 1).input("K1234"), "UK-1234"],
+        [{ mask: ["INV-US-9999", "INV-UK-9999"] }, "UK1234", "INV-UK-1234"]
+      ].forEach(([options, input, expected, unmasked]) => {
+        const im = new Inputmask(options);
+        if (typeof input === "string") im.input(input);
+        else input(im);
+        assert.equal(im.getValue(), expected, String(input));
+        if (unmasked !== undefined)
+          assert.equal(im.unmaskedvalue(), unmasked, String(input));
       });
     }
   );
