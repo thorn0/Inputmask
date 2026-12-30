@@ -5343,6 +5343,30 @@ export default function (qunit, Inputmask) {
     );
   });
 
+  ["", "$ "].forEach(function (prefix) {
+    qunit.test(
+      "currency - Backspace after a decimal separator typed in an empty field goes back to the whole digits (prefix '" +
+        prefix +
+        "')",
+      function (assert) {
+        const done = assert.async(),
+          $fixture = $("#qunit-fixture");
+        $fixture.append('<input type="text" id="testmask" />');
+        const testmask = document.getElementById("testmask");
+        Inputmask({ alias: "currency", prefix }).mask(testmask);
+
+        testmask.focus();
+        setTimeout(function () {
+          $("#testmask").Type(".");
+          $("#testmask").SendKey(keys.Backspace);
+          $("#testmask").Type("5");
+          assert.equal(testmask.value, prefix + "5.00");
+          done();
+        }, 0);
+      }
+    );
+  });
+
   // Taking the sign off a negative value is that value crossing max, and
   // setMinMaxOnOverflow sets the boundary there and then, as it does for an
   // overflowing keystroke, instead of leaving the value to be clamped on blur.
