@@ -33,6 +33,7 @@ JavaScript input-mask library. Source in `lib/` (plain JS, ES modules). TypeScri
 - **DOM driver:** `lib/dom/` — browser event handlers (`eventhandlers.js`), event binding (`eventruler.js`), element patching (`mask.js`), environment sniffing (`environment.js`), and `attach.js` which adds the element-bound instance methods (`mask`, `remove`) and statics (`remove`, `setValue`) to the class
 - **Bundle entry points:** `bundle.js` (vanilla), `bundle.jquery.js` (jQuery), `bundle.colormask.js`
 - **Dependency abstraction:** `lib/dependencyLibs/` — `inputmask.dependencyLib.js` is the vanilla DOM implementation and `inputmask.dependencyLib.jquery.js` the jQuery one; `bundle.jquery.js` imports the jQuery variant and assigns it to `Inputmask.dependencyLib`
+- **Number engine:** `lib/extensions/numeric-engine.js` (decimal arithmetic in `numeric-decimal.js`) edits the fields of the numeric aliases instead of the mask code, see "Numeric input gotchas"
 - **Extensions:** `lib/extensions/` — each exports a `register*()` function, called in `bundle.js`
 - **Tests:** `qunit/` — QUnit test files, bundled by rollup into `qunit/qunit*.js` (one per bundle lane); `qunit/harness.js` registers the shared suite
 - **Output formats:** ESM (`dist/esm/*.mjs`), UMD (`dist/inputmask.js`), minified UMD (`dist/inputmask.min.js`)
@@ -63,7 +64,7 @@ QUnit is the only test framework. The browser suite runs once per built bundle:
 | BrowserStack matrix | `npm run test:browserstack` | Real desktop + mobile devices (`cross-env CI=true karma start karma.conf.js --single-run`); needs `BROWSERSTACK_USERNAME`/`BROWSERSTACK_ACCESS_KEY` in the environment |
 
 - `karma.conf.js` selects the test bundle with `INPUTMASK_BUNDLE=umd|jquery|esm` (default `umd`). The jQuery lane is the only one that adds `node_modules/jquery/dist/jquery.js` and `packages/jquery/dist/jquery.inputmask.umd.js` (as global scripts) to the page; the native and ESM lanes run without jQuery. The core build no longer emits a jQuery bundle (the plugin lives in the `@inputmask/jquery` package), so the lane needs `npm run build:jquery` after the core build; `pretest:jquery` runs it automatically.
-- Expected results: UMD native **959 passed + 1 skipped of 960**, UMD jQuery **960 passed + 1 skipped of 961**, ESM **959 passed + 1 skipped of 960**. The native/ESM skip is the jQuery-plugin insertMode test (the `tests_jquery_inputmask.js` module is not registered there); the jQuery skip is the native dependencyLib `extend` guard test.
+- Expected results: UMD native **1138 passed + 1 skipped of 1139**, UMD jQuery **1139 passed + 1 skipped of 1140**, ESM **1138 passed + 1 skipped of 1139**. The native/ESM skip is the jQuery-plugin insertMode test (the `tests_jquery_inputmask.js` module is not registered there); the jQuery skip is the native dependencyLib `extend` guard test.
 - `qunit/harness.js` registers the shared suite against whatever `Inputmask` the entry passes in. The entries are `qunit/index.js` (UMD native), `qunit/index.jquery.js` (UMD jQuery) and `qunit/index.esm.js` (ESM core + `dist/esm/extensions/*.mjs` + `dist/esm/dom/FormData.mjs`, because the ESM entry does not register extensions itself).
 - The ESM build intentionally does not emit the jQuery plugin or binding (`rollup.config.cjs` has those outputs disabled): ESM consumers use the native dependencyLib, so there is no ESM jQuery lane.
 - `npm test` is unchanged: build, types, node lane, lint, and the UMD-native jsdom lane. `npm run test:bundles` is the opt-in full browser matrix.
@@ -76,11 +77,11 @@ QUnit is the only test framework. The browser suite runs once per built bundle:
 
 ## Numeric input gotchas
 
-- `numericInput` is auto-set to `true` in the numeric alias when the user doesn't provide it (`genMask` in `lib/extensions/numeric.js`). It flips `isRTL` to `true` (`inputmask.js`: `get isRTL() { return this.opts.numericInput || this.opts.isRTL; }`).
-- When `isRTL`/`numericInput` is active, buffers and caret positions are **reversed** relative to what the user sees: the mask is reversed in the mask-lexer, `getBuffer()` returns mask-order (reversed from display), `handleRemove` swaps Backspace↔Delete and swaps `pos.begin`/`pos.end`, and `refreshFromBuffer` reverses via `bffr = inputmask.isRTL ? buffer.slice().reverse() : buffer`.
-- Always read buffers with the display orientation in mind (e.g. internal `00,65` displays as `56,00`).
-- `inputEventOnly: true` does not bind keydown; the input event fires `inputFallBackEvent`, which maps `deleteContentBackward` to a synthetic Backspace `keyEvent`.
-- In the numeric `onBeforeWrite` keydown branch, a normal backspace triggers `refreshFromBuffer` via the `checkAlignment` path (digit realignment), not via the `buffer: []` negation-symbol branch — the negation branch can stay cold.
+- Fields with a numeric alias (`numeric`, `decimal`, `currency`, `integer`, `percentage`) are edited by `inputmask.engine`, created by the `createEngine` option in `lib/extensions/numeric.js`. Its state is a decimal value `{ neg, int, frac }`; the displayed text is always rendered from it. Such a field has no mask positions, `isRTL` is `false` and nothing is reversed.
+- `numericInput: true` on a numeric alias (digits move in from the right) is `financeMode` in the engine.
+- An explicit `mask` on a numeric alias (`{ alias: "numeric", mask: "9,999.99" }`) goes through `parseNumericMask()`. When it returns `null` (`repeat`, definitions other than `9`, groups that can be a code such as `999 99 99`), the general mask code handles the field and `inputmask.engine` is `undefined`. Test both paths.
+- Without `keydown` (`inputEventOnly: true`, many phone keyboards) the browser changes the field first; `inputFallBackEvent` compares it with the displayed value and the engine applies the difference in `applyRawInput()`.
+- In all other masks `numericInput: true` or `isRTL: true` **reverses** buffers and caret positions relative to what the user sees: the mask is reversed in the mask-lexer, `getBuffer()` returns mask order (internal `00,65` displays as `56,00`), `handleRemove` swaps Backspace↔Delete and `pos.begin`/`pos.end`, and `refreshFromBuffer` reverses the buffer back.
 
 ## Code style
 
@@ -88,4 +89,4 @@ QUnit is the only test framework. The browser suite runs once per built bundle:
 - ESLint: flat config (`eslint.config.mjs`), ESM native flat config based on `@eslint/js` + `eslint-plugin-import-x` + `eslint-plugin-n` + `eslint-plugin-prettier` (rules ported inline from the legacy `eslint-config-standard`)
 - Semicolons required (with omitLastInOneLineBlock)
 - `import-x/order` enforced: newlines between import groups, alphabetical
-- Source files live in `lib/`, never hand-edit `dist/`: it is generated by rollup and committed, so regenerate it (`npm run build`) and commit the result
+- Source files live in `lib/`, never hand-edit `dist/`: rollup generates it (`npm run build`). This branch does not track it; the publish workflow builds it
