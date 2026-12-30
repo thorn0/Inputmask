@@ -8459,4 +8459,54 @@ export default function (qunit, Inputmask) {
       });
     }
   );
+
+  // JavaScript writes 0.0000005 as "5e-7", and jQuery, React and attributes
+  // pass a number on as text.
+  [
+    ["5e-7", "0.0000005", { alias: "decimal" }],
+    ["-1.5e-7", "-0.00000015", { alias: "decimal" }],
+    ["1e+21", "1,000,000,000,000,000,000,000", { alias: "integer" }],
+    ["1.5e-7", "0,00000015", { alias: "decimal", radixPoint: "," }],
+    ["1,5e-7", "0,00000015", { alias: "decimal", radixPoint: "," }],
+    ["5e-7", "0.00", { alias: "currency" }],
+    ["5e-7", "$ 0.0000005", { alias: "decimal", prefix: "$ " }],
+    ["1.25e3", "1250", { alias: "decimal", inputType: "number" }],
+    ["1e5", "1e5", { alias: "decimal", suffix: "e5" }]
+  ].forEach(function ([value, expected, options]) {
+    qunit.test(
+      `a value with an exponent: ${value} is shown as ${expected}, ${JSON.stringify(options)}`,
+      function (assert) {
+        const opts = { groupSeparator: "", ...options };
+        if (options.alias === "integer") opts.groupSeparator = ",";
+        document.getElementById("qunit-fixture").innerHTML =
+          `<input type="text" id="testmask" value="${value}" />`;
+        const testmask = document.getElementById("testmask");
+        Inputmask(opts).mask(testmask);
+        assert.equal(testmask.value, expected, "initial value");
+        testmask.value = "";
+        testmask.value = value;
+        assert.equal(testmask.value, expected, "assigned value");
+        if (!options.suffix) {
+          assert.equal(Inputmask.format(value, opts), expected, "format()");
+        }
+      }
+    );
+  });
+
+  [
+    [".23", "0.23h", { alias: "decimal", suffix: "h" }],
+    ["-.5", "-0.5", { alias: "decimal" }],
+    [".5", "0.50", { alias: "currency" }],
+    [".23", "0.23", { alias: "decimal", jitMasking: true }]
+  ].forEach(function ([keys, expected, options]) {
+    testAfterFocus(
+      `placeholder: "" - ${keys} becomes ${expected} when the field is left, ${JSON.stringify(options)}`,
+      { ...options, placeholder: "" },
+      function (input, assert) {
+        $(input).Type(keys);
+        input.blur();
+        assert.equal(input.value, expected);
+      }
+    );
+  });
 }
