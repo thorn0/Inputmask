@@ -23,6 +23,7 @@ import testsIp from "./tests_ip";
 import testsJitmasking from "./tests_jitmasking";
 import testsJqueryInputmask from "./tests_jquery_inputmask";
 import testsKeepStatic from "./tests_keepStatic";
+import testsMaskEngine from "./tests_mask-engine";
 import testsMulti from "./tests_multi";
 import testsNumeric from "./tests_numeric";
 import testsNumericinput from "./tests_numericinput";
@@ -77,6 +78,7 @@ export default function registerTests(
     testsIp(qunit, Inputmask);
     testsJitmasking(qunit, Inputmask);
     testsKeepStatic(qunit, Inputmask);
+    testsMaskEngine(qunit, Inputmask);
     testsMulti(qunit, Inputmask);
     testsNumeric(qunit, Inputmask);
     testsNumericinput(qunit, Inputmask);

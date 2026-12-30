@@ -10,6 +10,7 @@ import { numeric } from "../dist/types/extensions/numeric.js";
 import EsmFile from "@thorn0/inputmask/dist/esm/inputmask.mjs";
 
 const valid: InputmaskOptions[] = [
+  { mask: ["99-99", "999-99"], createEngine: false },
   { mask: ["9", { mask: "99", ownData: 1 }], placeholder: null },
   { mask: (opts) => [opts.prefix ?? "", "99"], keepStatic: true },
   { mask: ["99", "999"] as const, keepStatic: 2 },

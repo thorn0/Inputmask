@@ -38,6 +38,7 @@
 
 - datetime: `12:xx PM` in a 12-hour `TT` format is converted to `12:xx` instead of rolling over to the next day at `00:xx`
 - typing a country code in a field with several masks selects its mask: with `+1 (999) 999-9999` and `+44 9999 999999`, `449457150578` gives `+44 9457 150578` instead of `+1 (449) 457-1505`. Digits typed behind fixed text that the masks share are no longer lost
+- fields with several masks (`mask: ["…", "…"]` or `a|b`) have a new engine. It keeps the typed characters and finds the mask that fits them best after every edit, instead of repairing the previous choice. Typed and pasted codes select their mask, no typed digits get lost, a stored unmasked value keeps all its characters (`7012345678` in `["+41 99 999 99 99", "+7 (999) 999-99-99"]` gives `+7 (701) 234-56-78`), and long lists are much faster. Regex masks, `numericInput`, `isRTL`, `repeat: "*"` and most fields with `preValidation`, `postValidation` or `onBeforeWrite` still use the general code. `createEngine: false` switches a field back to it
 - the TypeScript type of the options was `any`; it now describes the options of the core and of the numeric and datetime aliases, and `InputmaskOptions`, `InputmaskInstance` and `InputmaskStatic` are exported
 - a placeholder map only covered the positions it listed and rendered the mask symbols for the rest, `{mask: "999", placeholder: {0: "a"}}` rendered `a**`
 - `placeholder: null` rendered the mask symbols instead of the default placeholder, `{mask: "999", placeholder: null}` rendered `***`

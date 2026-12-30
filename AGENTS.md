@@ -75,6 +75,13 @@ QUnit is the only test framework. The browser suite runs once per built bundle:
 - Only the jQuery-plugin tests (`qunit/tests_jquery_inputmask.js` and the jQuery insertMode test) need jQuery; the other test modules use `Inputmask.dependencyLib`, so they exercise the backend of whichever bundle is under test.
 - To run a focused test: edit `qunit/harness.js` to register only the test module you need, rebuild the bundles, then run Karma.
 
+## Several masks in one field
+
+- A list of masks, or a mask with `|`, is edited by the mask engine: `lib/core/mask-graph.js` compiles the masks to a graph, `lib/core/mask-engine.js` keeps the typed keys and, after every edit, searches for the best way through the graph. `better()` is the only place that ranks results. Fix wrong choices there, not with an extra step afterwards.
+- `compileMask()` decides which options the engine supports. For all others (regex, `numericInput`, `isRTL`, `onBeforeWrite`, ...) it returns `undefined` and the general code with `alternate()` handles the field. `createEngine: false` forces that.
+- If the first typed character already decides the mask (`singleEditor()`), the engine only selects the mask and the general code edits it. Use `inputmask.editor`, not `inputmask.engine`, to ask who edits the field now.
+- Without `autoUnmask` an assigned value is the shown text if it is a complete one; with `autoUnmask` it is the unmasked data if it fills the slots.
+
 ## Numeric input gotchas
 
 - Fields with a numeric alias (`numeric`, `decimal`, `currency`, `integer`, `percentage`) are edited by `inputmask.engine`, created by the `createEngine` option in `lib/extensions/numeric.js`. Its state is a decimal value `{ neg, int, frac }`; the displayed text is always rendered from it. Such a field has no mask positions, `isRTL` is `false` and nothing is reversed.
