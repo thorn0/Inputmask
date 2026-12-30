@@ -134,4 +134,21 @@ export default function (qunit, Inputmask) {
       assert.equal(el3.value, "42 %", "unattached option() resolves new alias");
     }
   );
+
+  qunit.test(
+    "mask() and option() keep the dependencyLib of the instance",
+    function (assert) {
+      $("#qunit-fixture").append('<input type="text" id="testmask" />');
+      const testmask = document.getElementById("testmask"),
+        im = Inputmask({ mask: "999" }),
+        lib = Object.assign((elem) => $(elem), $);
+      im.dependencyLib = lib;
+
+      im.mask(testmask);
+      assert.strictEqual(testmask.inputmask.dependencyLib, lib, "mask()");
+      testmask.inputmask.option({ mask: "9999" });
+      assert.strictEqual(testmask.inputmask.dependencyLib, lib, "option()");
+      assert.strictEqual(Inputmask.dependencyLib, $, "the static one stays");
+    }
+  );
 }
