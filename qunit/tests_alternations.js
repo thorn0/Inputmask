@@ -991,4 +991,17 @@ export default function (qunit, Inputmask) {
       testInput("0", "Incomplete - too few digits", "");
     }
   );
+
+  qunit.test(
+    "the ip alias in a list with keepStatic: false does not throw",
+    function (assert) {
+      const im = Inputmask({
+        alias: "ip",
+        mask: ["i{1,3}.i{1,3}.i{1,3}.i{1,3}", "999-999"],
+        keepStatic: false
+      });
+      for (const key of "192.168.1.1") im.input(key);
+      assert.equal(im.value, "192.168.1.1");
+    }
+  );
 }
