@@ -1,0 +1,4 @@
+const T = process.argv.slice(2), L = T.map((t) => { const m = require("./bundle.cjs")(t); return m.default ?? m; });
+const C = ["+1 (999) 999-9999", "+44 9999 999999"], B = ["+44 9999 999999", "+41 99 999 99 99"];
+for (const [m, v] of [[C, "+447911123456"], [C, "+44 7911 123456"], [C, "+44 7911123456"], [C, "+447911 123456"], [C, "+4479 11123456"], [B, "+41791234567"], [B, "+41 791234567"], [B, "+417 91234567"], [B, "41 79 123 45 67"], [B, "4179 123 45 67"]])
+  for (const ks of [undefined, true, false]) console.log(String(ks).padEnd(9), v.padEnd(18), L.map((I, w) => { const o = { mask: m }; if (ks !== undefined) o.keepStatic = ks; const i = new I(o); for (const c of v) i.input(c); return `${T[w]}: ${i.getValue().replace(/\D/g, "") === v.replace(/\D/g, "") ? "ok" : i.getValue()}`; }).join(" | "));
