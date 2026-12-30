@@ -463,8 +463,8 @@ export default function (qunit, Inputmask) {
     negationSymbol: { front: "", back: "~" },
     jitMasking: true
   });
-  // digits are entered from right to left, the decimals stay as they are
-  testDigitsOnBlur("5", "$.5", {
+  // digits are entered from right to left: 5 is the last decimal
+  testDigitsOnBlur("5", "$0.005", {
     prefix: "$",
     numericInput: true,
     placeholder: ""
@@ -8509,4 +8509,87 @@ export default function (qunit, Inputmask) {
       }
     );
   });
+
+  [
+    ["0.12", "-4.56", "-4.56", "-4.56", {}],
+    ["-125", "-4", "-4", "-4", {}],
+    ["125", "-4", "-4", "-4", {}],
+    ["-1234.5", "-4", "-$ 4.00", "-4.00", { alias: "currency", prefix: "$ " }],
+    ["-125", "-4", "(4)", "(4)", { negationSymbol: { front: "(", back: ")" } }],
+    ["1.25", "-456", "-4.56", "-4.56", { digits: 2, numericInput: true }],
+    ["-125", "-4", "-4", "-4", { jitMasking: true }]
+  ].forEach(function ([value, keys, expected, unmasked, options]) {
+    qunit.test(
+      `type ${keys} over the selected ${value}, ${JSON.stringify(options)}`,
+      function (assert) {
+        const im = Inputmask({ alias: "decimal", ...options }).setValue(value);
+        im.setSelection(0, im.getValue().length).input(keys);
+        assert.equal(im.getValue(), expected);
+        assert.equal(im.unmaskedvalue(), unmasked);
+      }
+    );
+  });
+
+  qunit.test("type a minus over a part of the number", function (assert) {
+    const type = (value, begin, end, options) =>
+      Inputmask({ alias: "decimal", groupSeparator: ",", ...options })
+        .setValue(value)
+        .setSelection(begin, end)
+        .input("-")
+        .getValue();
+    assert.equal(type("-125", 1, 4), "-", "all digits: a new number starts");
+    assert.equal(type("1234.5", 2, 5), "-1.5", "the selected digits go");
+    assert.equal(type("-125", 0, 1), "-125", "the minus is replaced by itself");
+    assert.equal(
+      type("-125", 0, 1, { negationSymbol: { front: "(", back: ")" } }),
+      "(125)",
+      "and so is one of two signs"
+    );
+    assert.equal(
+      type("125", 0, 3, { allowMinus: false }),
+      "125",
+      "a minus that isn't allowed changes nothing"
+    );
+  });
+
+  qunit.test("unmask a value with an exponent", function (assert) {
+    const unmask = (value, options) =>
+      Inputmask.unmask(value, { alias: "decimal", ...options });
+    assert.equal(unmask("5e-7"), "0.0000005");
+    assert.equal(unmask("-1.5E+3"), "-1500");
+    assert.equal(unmask("1.5e-7", { radixPoint: "," }), "0,00000015");
+    assert.equal(unmask("1e5", { suffix: "e5" }), "1", "the suffix isn't one");
+  });
+
+  qunit.test(
+    'numericInput with placeholder "": the first digits are the last decimals',
+    function (assert) {
+      const options = {
+        alias: "decimal",
+        numericInput: true,
+        digits: 2,
+        placeholder: ""
+      };
+      [
+        ["2", ".02", "0.02"],
+        ["23", ".23", "0.23"],
+        ["05", ".05", "0.05"],
+        ["234", "2.34", "2.34"]
+      ].forEach(([keys, typed, left]) => {
+        const im = Inputmask(options).input(keys);
+        assert.equal(im.getValue(), typed, `type ${keys}`);
+        assert.equal(im.engine.onBlur().value, left, "leave the field");
+        assert.true(Inputmask.isValid(left, options));
+      });
+    }
+  );
+
+  qunit.test(
+    'digits "2,4": the unmasked value has its decimal point while typing',
+    function (assert) {
+      const im = Inputmask({ alias: "decimal", digits: "2,4" }).input("496");
+      assert.equal(im.getValue(), "496.00");
+      assert.equal(im.unmaskedvalue(), "496.00");
+    }
+  );
 }

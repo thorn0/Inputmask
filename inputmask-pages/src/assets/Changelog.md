@@ -37,7 +37,7 @@
 
 - datetime: `12:xx PM` in a 12-hour `TT` format is converted to `12:xx` instead of rolling over to the next day at `00:xx`
 - typing a country code in a field with several masks selects its mask: with `+1 (999) 999-9999` and `+44 9999 999999`, `449457150578` gives `+44 9457 150578` instead of `+1 (449) 457-1505`. Digits typed behind fixed text that the masks share are no longer lost
-- the TypeScript type of the options was `any`; it now describes the options of the core and of the numeric and datetime aliases, and `InputmaskOptions` is exported
+- the TypeScript type of the options was `any`; it now describes the options of the core and of the numeric and datetime aliases, and `InputmaskOptions`, `InputmaskInstance` and `InputmaskStatic` are exported
 - a placeholder map only covered the positions it listed and rendered the mask symbols for the rest, `{mask: "999", placeholder: {0: "a"}}` rendered `a**`
 - `placeholder: null` rendered the mask symbols instead of the default placeholder, `{mask: "999", placeholder: null}` rendered `***`
 - a placeholder map with a gap on a custom definition that declares no placeholder of its own rendered the mask symbol, `{mask: "w", definitions: {w: {validator: "[0-9]"}}, placeholder: {}}` rendered `w`
@@ -66,8 +66,11 @@
 - cutting a selection was handled twice, once by the mask and once by the native cut, which could leave the field in an inconsistent state; the native cut is now cancelled and the selected value is written to the clipboard from the cut handler, also on a non-secure page where the Clipboard API is unavailable #1314
 - explicit masks on numeric aliases keep the decimal point when whole digits are grouped or optional (`9,999.99`, `9[99].99`), treat thousands groups without decimals as a number (`9,999 kg` shows 12 as `12 kg`, not `1,2 kg`, and respects `max`) while other groups such as `999 99 99` fill from the left, ignore dots in literal prefixes (`Rs. 9,999`), do not absorb digits from the suffix (`9,999 m2`, `99,999 m2`, `$ 9.999 m2`, `9[99] m2`), preserve leading zeros unless `stripLeadingZeroes: true` (or `numericInput: true`) is set, preserve oversized stored amounts as incomplete while limiting pasted digits and rolling back partial pastes that cannot fit, require explicit `allowMinus: true` for negative values, fall back to the standard mask engine for `repeat` or non-`9` definitions (`#`, `&`, `A`, custom definitions), recognize brace quantifiers (`9{n}`, `9{m,n}`), and treat numeric unmasked values as complete under `clearIncomplete` (#447)
 - `Inputmask.format()`, `unmask()` and `isValid()` accept a number for every mask, not only for number fields, and `isValid(1234, { mask: "9999" })` is `true` like `isValid("1234", { mask: "9999" })`
-- numeric: a value written with an exponent, such as `5e-7` for `0.0000005`, was read as the digits `57`
+- numeric: a value written with an exponent, such as `5e-7` for `0.0000005`, was read as the digits `57`, also by `Inputmask.unmask()`
 - numeric: with a `placeholder` other than `0`, for example an empty one, `.23` becomes `0.23` when the field is left, the text an assigned `0.23` already had
+- numeric: a minus typed over a selection replaces it, as other keys do: `-4` over a selected `-125` gives `-4`. It used to flip the sign and keep the digits, which gave `4125`
+- numeric: with `numericInput` and an empty `placeholder`, the first typed digits are the last decimals, as with every other `placeholder`: `2` gives `.02`, not `.2`
+- numeric: with a range of decimals, such as `digits: "2,4"`, the unmasked value lost its decimal point while typing: `496.00` was read as `49600`
 - `mask()` and `option()` keep the `dependencyLib` set on the instance instead of taking the current `Inputmask.dependencyLib`
 - assigning `input.value` or calling `setValue()` on an unfocused field no longer measures or scrolls the field to position the caret; the start of a long value stays visible (#2653)
 - numeric fields keep the desktop Japanese IME composition workaround (#2662) so committed digits (including full-field replacements) are not duplicated, open compositions are terminated before applying edits, multi-digit composed replacements keep the caret before fixed decimals (and replace currency with `1,234.00` rather than `12.34`), and input arriving before deferred focus settles stays synced
