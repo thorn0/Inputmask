@@ -84,9 +84,13 @@
 - explicit masks on numeric aliases keep the decimal point when whole digits are grouped or optional (`9,999.99`, `9[99].99`), treat thousands groups without decimals as a number (`9,999 kg` shows 12 as `12 kg`, not `1,2 kg`, and respects `max`) while other groups such as `999 99 99` fill from the left, ignore dots in literal prefixes (`Rs. 9,999`), do not absorb digits from the suffix (`9,999 m2`, `99,999 m2`, `$ 9.999 m2`, `9[99] m2`), preserve leading zeros unless `stripLeadingZeroes: true` (or `numericInput: true`) is set, preserve oversized stored amounts as incomplete while limiting pasted digits and rolling back partial pastes that cannot fit, require explicit `allowMinus: true` for negative values, fall back to the standard mask engine for `repeat` or non-`9` definitions (`#`, `&`, `A`, custom definitions), recognize brace quantifiers (`9{n}`, `9{m,n}`), and treat numeric unmasked values as complete under `clearIncomplete` (#447)
 - `Inputmask.format()`, `unmask()` and `isValid()` accept a number for every mask, not only for number fields, and `isValid(1234, { mask: "9999" })` is `true` like `isValid("1234", { mask: "9999" })`
 - numeric: a value written with an exponent, such as `5e-7` for `0.0000005`, was read as the digits `57`, also by `Inputmask.unmask()`
+- numeric: `5e-7` in a field with two decimals is formatted as `0.00`, like `0.0000005`, not as `0`
+- the `ip` alias threw in a list of masks with `keepStatic: false`
 - numeric: with a `placeholder` other than `0`, for example an empty one, `.23` becomes `0.23` when the field is left, the text an assigned `0.23` already had
 - numeric: a minus typed over a selection replaces it, as other keys do: `-4` over a selected `-125` gives `-4`. It used to flip the sign and keep the digits, which gave `4125`
+- numeric: in overwrite mode (the INSERT key or `insertMode: false`) a minus, or a decimal point, deleted the character at the caret: a minus after the 1 in `12.34` gave `-1.34`, now `-12.34`
 - numeric: with `numericInput` and an empty `placeholder`, the first typed digits are the last decimals, as with every other `placeholder`: `2` gives `.02`, not `.2`
+- numeric: with `numericInput` and an empty `placeholder`, deleting the only typed digit empties the field; it left `.0`, which became `0.00` on blur
 - numeric: with a range of decimals, such as `digits: "2,4"`, the unmasked value lost its decimal point while typing: `496.00` was read as `49600`
 - `mask()` and `option()` keep the `dependencyLib` set on the instance instead of taking the current `Inputmask.dependencyLib`
 - assigning `input.value` or calling `setValue()` on an unfocused field no longer measures or scrolls the field to position the caret; the start of a long value stays visible (#2653)

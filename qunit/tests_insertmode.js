@@ -161,4 +161,44 @@ export default function (qunit, Inputmask) {
       );
     }
   );
+
+  [
+    [0, "-", "-12.34", 1],
+    [1, "-", "-12.34", 2],
+    [2, "-", "-12.34", 3],
+    [1, "--", "12.34", 1],
+    [1, ".", "12.34", 3],
+    [1, "7", "17.34", 2]
+  ].forEach(function ([pos, typed, expected, caret]) {
+    qunit.test(
+      `decimal 12.34, caret at ${pos}, Insert, then ${typed} gives ${expected}`,
+      function (assert) {
+        const el = setup({ alias: "decimal" });
+        el.inputmask.setValue("12.34");
+        $.caret(el, pos);
+        pressInsert(el);
+        // Not on iPhone, see insertModeVisual in lib/dom/mask.js.
+        const visual = el.inputmask.opts.insertModeVisual;
+        assert.deepEqual($.caret(el), {
+          begin: pos,
+          end: pos + Number(visual)
+        });
+        $(el).Type(typed);
+        assert.equal(el.value, expected);
+        assert.equal($.caret(el).begin, caret, "caret");
+      }
+    );
+  });
+
+  qunit.test(
+    "a minus typed over a real selection replaces it in overwrite mode too",
+    function (assert) {
+      const el = setup({ alias: "decimal" });
+      el.inputmask.setValue("12.34");
+      pressInsert(el);
+      $.caret(el, 0, 2);
+      $(el).Type("-");
+      assert.equal(el.value, "-0.34");
+    }
+  );
 }

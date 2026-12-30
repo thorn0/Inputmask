@@ -8460,6 +8460,60 @@ export default function (qunit, Inputmask) {
     }
   );
 
+  qunit.test(
+    "numericInput with an empty placeholder: deleting the only typed digit empties the field",
+    function (assert) {
+      const $fixture = $("#qunit-fixture");
+      $fixture.append('<input type="text" id="testmask" />');
+      const testmask = document.getElementById("testmask");
+      Inputmask({
+        alias: "decimal",
+        numericInput: true,
+        digits: 2,
+        placeholder: ""
+      }).mask(testmask);
+      testmask.focus();
+      $(testmask).Type("2");
+      assert.equal(testmask.value, ".02");
+      $(testmask).SendKey(keys.Backspace);
+      assert.equal(testmask.value, "");
+      testmask.blur();
+      assert.equal(testmask.value, "", "left");
+      assert.equal(testmask.inputmask.unmaskedvalue(), "");
+    }
+  );
+
+  qunit.test(
+    "numericInput with an empty placeholder: deleting the 2 of a typed 20 keeps the 0",
+    function (assert) {
+      const im = Inputmask({
+        alias: "decimal",
+        numericInput: true,
+        digits: 2,
+        placeholder: ""
+      }).input("20");
+      assert.equal(im.value, ".20");
+      assert.equal(im.setSelection(1).delete("delete").value, ".0");
+    }
+  );
+
+  ["-", "."].forEach(function (key) {
+    qunit.test(
+      `numericInput in overwrite mode: a rejected ${key} does not move the caret`,
+      function (assert) {
+        const im = Inputmask({
+          alias: "decimal",
+          numericInput: true,
+          insertMode: false,
+          allowMinus: false
+        })
+          .setValue("12.34")
+          .setSelection(3, 4);
+        assert.equal(im.input(key).input("5").value, "12.54");
+      }
+    );
+  });
+
   // JavaScript writes 0.0000005 as "5e-7", and jQuery, React and attributes
   // pass a number on as text.
   [
@@ -8469,6 +8523,8 @@ export default function (qunit, Inputmask) {
     ["1.5e-7", "0,00000015", { alias: "decimal", radixPoint: "," }],
     ["1,5e-7", "0,00000015", { alias: "decimal", radixPoint: "," }],
     ["5e-7", "0.00", { alias: "currency" }],
+    ["5e-7", "0.00", { alias: "decimal", digits: 2 }],
+    ["1.5e3", "1500", { alias: "decimal", digits: 2 }],
     ["5e-7", "$ 0.0000005", { alias: "decimal", prefix: "$ " }],
     ["1.25e3", "1250", { alias: "decimal", inputType: "number" }],
     ["1e5", "1e5", { alias: "decimal", suffix: "e5" }]
